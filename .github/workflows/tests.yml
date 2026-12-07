@@ -14,9 +14,9 @@ jobs:
     name: Ruff (static checks)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
 
@@ -31,7 +31,7 @@ jobs:
     name: hassfest (manifest, translations, services)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: home-assistant/actions/hassfest@master
 
   # HACS validation (RM-T33): the checks HACS runs for a repository of its
@@ -40,7 +40,7 @@ jobs:
     name: HACS validation
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: hacs/action@main
         with:
           category: integration
@@ -56,45 +56,57 @@ jobs:
           # Minimum version (hacs.json "homeassistant")
           - ha: "2024.12.0"
             python: "3.12"
-            phcc: "0.13.190"
+            tests: "pytest-homeassistant-custom-component==0.13.190"
             # HA 2024.12 does not pin josepy; josepy 2.x breaks its acme import
             extra: "josepy<2"
           # Last version with the target helper in helpers.service (ServiceCall
           # with hass since 2025.1). The aiodns of 2025.7/2025.8 needs pycares 4.
           - ha: "2025.7.0"
             python: "3.13"
-            phcc: "0.13.260"
+            tests: "pytest-homeassistant-custom-component==0.13.260"
             extra: "pycares<5"
           # First version with helpers.target (TargetSelectorData)
           - ha: "2025.8.0"
             python: "3.13"
-            phcc: "0.13.269"
+            tests: "pytest-homeassistant-custom-component==0.13.269"
             extra: "pycares<5"
-          # Current release (update together with pytest-homeassistant-custom-component)
+          # Last version of pytest-homeassistant-custom-component (deprecated,
+          # frozen at Home Assistant 2026.10)
           - ha: "2026.10.4"
             python: "3.14"
-            phcc: "0.13.375"
+            tests: "pytest-homeassistant-custom-component==0.13.375"
+            extra: ""
+          # First version with pytest-homeassistant (issue #47: restore state
+          # stored by entity registry id)
+          - ha: "2026.11.3"
+            python: "3.14"
+            tests: "pytest-homeassistant==2026.11.3"
+            extra: ""
+          # Current release (update together with pytest-homeassistant, same version)
+          - ha: "2026.12.0"
+            python: "3.14"
+            tests: "pytest-homeassistant==2026.12.0"
             extra: ""
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
 
       # Node.js for the curve parity test (card maths = integration maths);
       # explicit, not from the runner image
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
 
       - name: Install Home Assistant test environment
         env:
-          PHCC: ${{ matrix.phcc }}
+          TESTS: ${{ matrix.tests }}
           EXTRA: ${{ matrix.extra }}
         run: |
           python -m pip install --upgrade pip
-          pip install "pytest-homeassistant-custom-component==${PHCC}"
+          pip install "${TESTS}"
           if [ -n "${EXTRA}" ]; then pip install "${EXTRA}"; fi
           python -c "import homeassistant.const as c; print('Home Assistant', c.__version__)"
 
@@ -107,9 +119,9 @@ jobs:
     name: Dashboard card (Chromium)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
 
@@ -129,7 +141,7 @@ jobs:
 
       - name: Upload traces of failed card tests
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-traces
           path: playwright-traces/

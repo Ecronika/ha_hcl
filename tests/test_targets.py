@@ -8,7 +8,7 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, EntityCategory
 from homeassistant.core import CoreState, State
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er, floor_registry as fr, label_registry as lr
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed, async_mock_service, mock_restore_cache
+from .support.ha_testing import MockConfigEntry, async_fire_time_changed, async_mock_service, mock_restore_cache
 
 from custom_components.hcl_lighting.const import DOMAIN
 
@@ -17,7 +17,7 @@ from .support.lights import FakeLights
 
 
 async def _two_instances(hass, lights_a, lights_b):
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from .support.ha_testing import MockConfigEntry
 
     async_mock_service(hass, "light", "turn_on")
     entries = []

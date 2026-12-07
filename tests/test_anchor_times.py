@@ -15,7 +15,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import (
+from .support.ha_testing import (
     async_fire_time_changed,
     async_mock_service,
     mock_restore_cache_with_extra_data,

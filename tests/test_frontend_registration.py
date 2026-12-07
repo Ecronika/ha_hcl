@@ -6,7 +6,7 @@ import pytest
 
 from homeassistant.const import EVENT_HOMEASSISTANT_FINAL_WRITE
 from pathlib import Path
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from .support.ha_testing import MockConfigEntry
 from unittest.mock import AsyncMock, MagicMock
 
 from custom_components.hcl_lighting.ha_internals import async_register_lovelace_resource
@@ -94,7 +94,7 @@ async def test_a20_card_hint_is_a_one_time_notification(hass, no_frontend_regist
 async def test_a20_upgrade_removes_the_old_repair_issue_without_new_hint(hass, no_frontend_registration):
     from homeassistant.components import persistent_notification
     from homeassistant.helpers import issue_registry as ir
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from .support.ha_testing import MockConfigEntry
 
     entry = MockConfigEntry(domain=DOMAIN, title="HCL", data={"name": "HCL", "target": {"entity_id": ["light.a"]}})
     entry.add_to_hass(hass)

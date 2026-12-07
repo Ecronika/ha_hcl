@@ -9,7 +9,7 @@ from datetime import timedelta
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 from pathlib import Path
-from pytest_homeassistant_custom_component.common import async_fire_time_changed, async_mock_service
+from .support.ha_testing import async_fire_time_changed, async_mock_service
 
 from custom_components.hcl_lighting.const import COMMAND_TIMEOUT_SECONDS, DOMAIN
 from custom_components.hcl_lighting.logic import targets as light_targets

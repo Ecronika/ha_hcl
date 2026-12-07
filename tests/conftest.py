@@ -4,7 +4,10 @@ from unittest.mock import patch
 import pytest
 from homeassistant.util import dt as dt_util
 
-pytest_plugins = "pytest_homeassistant_custom_component"
+try:
+    import pytest_homeassistant  # noqa: F401 - Home Assistant 2026.11+: the plugin loads by itself
+except ImportError:
+    pytest_plugins = "pytest_homeassistant_custom_component"
 
 
 @pytest.fixture(autouse=True)

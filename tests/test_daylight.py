@@ -9,7 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from .support.ha_testing import MockConfigEntry
 
 from custom_components.hcl_lighting.const import DOMAIN
 from custom_components.hcl_lighting.logic.daylight_compensation import DAYLIGHT_KEY, read_lux

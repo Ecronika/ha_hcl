@@ -8,7 +8,7 @@ from homeassistant.core import Context
 from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers import area_registry as ar, entity_registry as er
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+from .support.ha_testing import MockConfigEntry, async_fire_time_changed
 
 from custom_components.hcl_lighting.const import DOMAIN
 

@@ -29,7 +29,7 @@ async def test_f07_diagnostics(hass, no_frontend_registration):
 # ---------------------------------------------------------------- RM-B32
 async def test_rm_b32_diagnostics_without_names_ids_and_times(hass, no_frontend_registration, freezer):
     from homeassistant.helpers import area_registry as ar
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from .support.ha_testing import MockConfigEntry
 
     from custom_components.hcl_lighting.diagnostics import async_get_config_entry_diagnostics
 

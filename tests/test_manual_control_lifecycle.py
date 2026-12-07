@@ -6,7 +6,7 @@ import pytest
 from datetime import timedelta
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import async_mock_service
+from .support.ha_testing import async_mock_service
 
 from custom_components.hcl_lighting import DATA_OVERRIDE_MANAGERS
 from custom_components.hcl_lighting.const import REENGAGE_TRANSITION_SECONDS, UNREACHABLE_GRACE_SECONDS
@@ -355,7 +355,7 @@ async def test_b17_expired_override_released_without_command_if_values_match(
 async def test_rm_t03_stored_manual_control_keeps_its_format(hass, hass_storage, no_frontend_registration):
     """The typed override state reads and writes the stored format of 0.8.0b1
     ({light: start of manual control as ISO time})."""
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from .support.ha_testing import MockConfigEntry
 
     since = (dt_util.now() - timedelta(minutes=30)).replace(microsecond=0)
     hass_storage["hcl_lighting.overrides.hcl_t03"] = {
