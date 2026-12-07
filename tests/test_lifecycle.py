@@ -9,7 +9,7 @@ from datetime import timedelta
 from homeassistant.core import Context, HomeAssistant, State
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service, mock_restore_cache
+from .support.ha_testing import MockConfigEntry, async_mock_service, mock_restore_cache
 
 from custom_components.hcl_lighting import DATA_OVERRIDE_MANAGERS
 from custom_components.hcl_lighting.const import COMMAND_TIMEOUT_SECONDS, CONF_MAX_BRIGHTNESS, DOMAIN
@@ -146,8 +146,10 @@ async def test_rm_b68_restore_with_the_interface_of_home_assistant_2026_11(hass)
     )
     mock_restore_cache(hass, [State(ADAPT_K, "off"), State(SELECT, "relax")])
     real = hass.data[rs.DATA_RESTORE_STATE]
-    hass.data[rs.DATA_RESTORE_STATE] = _RestoreStateData2611(real.last_states)
-    rs.async_get.cache_clear()
+    if hasattr(real, "last_states"):
+        # before 2026.11: the interface of 2026.11 is simulated
+        hass.data[rs.DATA_RESTORE_STATE] = _RestoreStateData2611(real.last_states)
+        rs.async_get.cache_clear()
     try:
         assert _restored_switch_state(hass, entry, "adapt_color") is False
         assert _restored_switch_state(hass, entry, "adapt_brightness") is True  # no entity, nothing stored

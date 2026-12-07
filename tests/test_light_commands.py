@@ -11,7 +11,7 @@ from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockModule, MockPlatform, async_fire_time_changed, async_mock_service, mock_integration, mock_platform
+from .support.ha_testing import MockModule, MockPlatform, async_fire_time_changed, async_mock_service, mock_integration, mock_platform
 from types import SimpleNamespace
 
 from custom_components.hcl_lighting.const import COMMAND_TIMEOUT_SECONDS, DOMAIN, OWN_CONTEXT_SECONDS

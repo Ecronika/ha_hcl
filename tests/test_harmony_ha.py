@@ -3,7 +3,7 @@ Assistant instance: options, cycles, sensors, reload, diagnostics."""
 from __future__ import annotations
 
 import pytest
-from pytest_homeassistant_custom_component.common import async_mock_service
+from .support.ha_testing import async_mock_service
 
 from custom_components.hcl_lighting.logic.visual_harmony import HARMONY_KEY
 

@@ -9,7 +9,7 @@ from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar, entity_registry as er
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import async_mock_service
+from .support.ha_testing import async_mock_service
 
 from custom_components.hcl_lighting.const import DOMAIN, EVENT_MANUAL_CONTROL
 

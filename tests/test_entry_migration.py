@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 
 from homeassistant.config_entries import ConfigEntryState
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from .support.ha_testing import MockConfigEntry
 
 from custom_components.hcl_lighting.const import DOMAIN
 

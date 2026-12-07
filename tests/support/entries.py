@@ -5,7 +5,7 @@ import asyncio
 from collections.abc import Callable
 
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
+from .ha_testing import MockConfigEntry, async_mock_service
 
 from custom_components.hcl_lighting.const import DOMAIN
 from custom_components.hcl_lighting.runtime import HCLRuntimeData
