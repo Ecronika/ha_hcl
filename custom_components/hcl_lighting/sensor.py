@@ -94,6 +94,9 @@ class HCLLightingCurveSensor(HCLEntity, SensorEntity):
                 self._handle_update
             )
         )
+        self.async_on_remove(
+            async_track_time_interval(self.hass, self._handle_solar_update, SETPOINT_UPDATE_INTERVAL)
+        )
         
         # Initial Update
         self._update_attributes()
@@ -133,16 +136,25 @@ class HCLLightingCurveSensor(HCLEntity, SensorEntity):
         self.async_write_ha_state()
 
 
+    @callback
+    def _handle_solar_update(self, _now) -> None:
+        # Today's solar times moved (new day or location): resolve again
+        if self._hcl_calc.sun_event_times(dt_util.now()) != self._attr_extra_state_attributes.get(
+            "sun_event_times"
+        ):
+            self._handle_update()
+
     def _update_attributes(self):
         """Regenerate attributes from hcl_calc."""
-        points = self._hcl_calc.active_curve
+        base_date = dt_util.now()
+        # Stored points: anchored points keep their reference time t, the card
+        # resolves them with sun_event_times like resolve_curve does
+        points = [dict(p) for p in self._hcl_calc.active_curve]
+        sun_times = self._hcl_calc.sun_event_times(base_date)
+        _resolved, ignored = self._hcl_calc.resolve(base_date)
         
         # Generate 97 samples (00:00 to 24:00 every 15m)
         samples = []
-        
-        # Mock a datetime for get_hcl_values logic
-        # We need a date, time is variable
-        base_date = dt_util.now()
         
         min_b, max_b = self._controller.brightness_limits()
         
@@ -163,6 +175,10 @@ class HCLLightingCurveSensor(HCLEntity, SensorEntity):
         self._attr_extra_state_attributes = {
             ATTR_SAMPLE_COUNT: len(samples),
             "control_points": points, # The explicit list
+            "sun_event_times": sun_times,
+            "sun_conflicts": dict(self._hcl_calc.conflicts),
+            # Points crossed by a sun anchor today: stored time and the crossing point's
+            "ignored_points": [{"t": points[i]["t"], "by": points[j]["t"]} for i, j in sorted(ignored.items())],
             ATTR_SAMPLES: samples,    # The interpolated curve
             ATTR_CURVE_VERSION: 2,
             "mode_entity_id": getattr(self, "_mode_entity_id", None),

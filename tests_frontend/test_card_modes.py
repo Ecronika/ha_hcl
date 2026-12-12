@@ -415,6 +415,56 @@ async def test_rm_f08_preview_tooltip_names_what_ends_the_preview(page):
     assert "reload of the integration" in title and "Save" in title, title
 
 
+_EDITOR = """async ([h, fail]) => {
+    window.__edCalls = [];
+    h.callService = async (...a) => { window.__edCalls.push(a); if (fail) throw new Error('Unauthorized'); };
+    const ed = window.__ed || (window.__ed = customElements.get('hcl-curve-card').getConfigElement());
+    document.body.appendChild(ed);
+    ed.setConfig({type: 'custom:hcl-curve-card', entity: 'sensor.hcl_curve_data'});
+    ed.hass = h;
+}"""
+
+
+async def _editor_toggle(page, h, fail=False):
+    await page.evaluate(_EDITOR, [h, fail])
+    return page.locator("hcl-curve-card-editor #brightness-only")
+
+
+async def test_brightness_only_toggle_in_card_config_follows_confirmed_state(page):
+    h = _control_hass(adapt_k="on")
+    switch = h["states"]["sensor.hcl_curve_data"]["attributes"]["adapt_color_entity_id"]
+    toggle = await _editor_toggle(page, h)
+    assert not await toggle.is_checked()
+    assert "all lights" in await page.locator("hcl-curve-card-editor #brightness-only-help").text_content()
+    await toggle.click()
+    assert await page.evaluate("() => window.__edCalls") == [["switch", "turn_off", {"entity_id": switch}]]
+    # the switch state has not changed yet: the checkbox follows the confirmed state
+    assert not await toggle.is_checked()
+    assert not await page.evaluate("() => card.shadowRoot.getElementById('brightness-only')")  # not in the card
+    off = _control_hass(adapt_k="off")
+    toggle = await _editor_toggle(page, off)
+    assert await toggle.is_checked()
+    await _show_with_calls(page, off)
+    assert not await page.locator("#chartK").is_visible()
+    assert not await page.locator("#in-k").is_visible()
+    assert not await page.locator("#color-bar-gradient").is_visible()
+    assert "K" not in await page.locator("#now-info").text_content()
+    warnings = await page.evaluate("() => card._validationResult.warnings")
+    assert not any(w.get("targetChart") == "k" for w in warnings)
+    await _show_with_calls(page, _control_hass(adapt_k="on"))
+    assert await page.locator("#chartK").is_visible()
+    assert page.errors == []
+
+
+async def test_brightness_only_toggle_error_is_visible(page):
+    toggle = await _editor_toggle(page, _control_hass(adapt_k="on"), fail=True)
+    await toggle.click()
+    await page.wait_for_function("""() => document.querySelector('hcl-curve-card-editor').shadowRoot
+        .getElementById('brightness-only-error').textContent.includes('Unauthorized')""")
+    assert not await page.locator("hcl-curve-card-editor #brightness-only").is_checked()
+    assert page.errors == []
+
+
 @pytest.mark.parametrize("mode,expected", [
     ("auto", "Hand the manually controlled lights (2) back to HCL now? They get the HCL values at once."),
     ("sleep", "Hand the manually controlled lights (2) back to HCL now? In Sleep they are switched off."),

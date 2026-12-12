@@ -14,6 +14,157 @@ async def test_editor_basics_unchanged(page):
     assert page.errors == []
 
 
+async def test_solar_anchor_edit_offset_save_and_undo(page):
+    await _set_hass(page, "auto", extra={"sun_event_times": {"sunrise": 360, "sunset": 1140}})
+    await page.evaluate("""() => {
+        card._select(0);
+        const $ = id => card.shadowRoot.getElementById(id);
+        $('in-anchor').value = 'sunrise';
+        $('in-offset').value = '-15';
+        $('in-anchor').dispatchEvent(new Event('change'));
+    }""")
+    point = await page.evaluate("() => card._points[0]")
+    assert point == {**POINTS[0], "t": 345, "ref": 345, "sun_event": "sunrise", "offset": -15}
+    assert await page.locator("#in-t").is_disabled()
+    await page.locator("#in-b").fill("45")
+    await page.locator("#in-b").dispatch_event("change")
+    assert await page.evaluate("() => card._points[0].t") == 345
+    await page.evaluate("() => card._saveCurve()")
+    saved = await page.evaluate("() => window.__calls[0][2].points[0]")
+    assert saved == {**POINTS[0], "t": 345, "sun_event": "sunrise", "offset": -15, "b": 45}
+    await page.evaluate("""() => card.shadowRoot.querySelector('#handles-b .handle-input[data-idx="0"]')
+        .dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}))""")
+    assert await page.evaluate("() => [card._points[0].t, card._points[0].offset]") == [360, 0]
+    await page.evaluate("() => card._undoLast()")
+    await page.evaluate("() => { card._undoLast(); card._undoLast(); }")
+    assert await page.evaluate("() => card._points[0]") == POINTS[0]
+    assert page.errors == []
+
+
+async def test_daily_solar_update_keeps_clean_editor_in_sync(page):
+    points = [{**POINTS[0], "t": 360, "sun_event": "sunrise", "offset": 0}, *POINTS[1:]]
+    await _set_hass(page, "auto", extra={"control_points": points, "sun_event_times": {"sunrise": 360}})
+    # The sensor keeps the stored points; only today's sunrise moves
+    await _set_points(page, points, extra={"sun_event_times": {"sunrise": 365}})
+    assert await page.evaluate("() => card._points[0]") == {**points[0], "t": 365, "ref": 360}
+    assert not await page.evaluate("() => card._isDirty || card._serverChanged")
+    assert page.errors == []
+
+
+async def test_solar_anchor_validation_collision_and_unavailable_event(page):
+    await _set_hass(page, "auto", extra={"sun_event_times": {"sunrise": 540, "astronomical_dusk": None}})
+    await page.evaluate("""() => {
+        card._select(0);
+        const $ = id => card.shadowRoot.getElementById(id);
+        $('in-anchor').value = 'sunrise';
+        $('in-anchor').dispatchEvent(new Event('change'));
+    }""")
+    assert "same time" in (await _status(page))["text"]
+    assert await page.evaluate("() => card._points[0]") == POINTS[0]
+    await page.evaluate("""() => {
+        const $ = id => card.shadowRoot.getElementById(id);
+        $('in-anchor').value = 'astronomical_dusk';
+        $('in-offset').value = '1440';
+        $('in-offset').dispatchEvent(new Event('change'));
+    }""")
+    assert "1439" in (await _status(page))["text"]
+    await page.evaluate("""() => {
+        const el = card.shadowRoot.getElementById('in-offset');
+        el.value = '0'; el.dispatchEvent(new Event('change'));
+    }""")
+    assert await page.evaluate("() => card._points[0].t") == POINTS[0]["t"]
+    assert "Astronomical dusk does not occur today" in await page.locator("#validation-area").text_content()
+    assert page.errors == []
+
+
+async def test_sun_anchor_crossing_marks_ignored_point(page):
+    await _set_hass(page, "auto")
+    # sunrise point drawn at 07:00, before the fixed 09:00 point; sunrise moves to 09:05
+    points = [{**POINTS[0], "sun_event": "sunrise", "offset": 0}, *POINTS[1:]]
+    await _set_points(page, points, extra={"sun_event_times": {"sunrise": 545}})
+    handle = "() => [...card.shadowRoot.querySelectorAll('#handles-b .handle')].map(h => h.className)"
+    classes = await page.evaluate(handle)
+    assert "anchored" in classes[1] and "ignored" in classes[0]  # 09:00 is ignored, sunrise at 09:05
+    assert await page.evaluate("() => card._points.map(p => p.t).slice(0, 2)") == [540, 545]
+    assert await page.evaluate("() => card._calculateCurveAt(545).b") == pytest.approx(POINTS[0]["b"])
+    assert "is ignored today: Sunrise (09:05) crossed it" in await page.locator("#validation-area").text_content()
+    await page.evaluate("() => card._select(0)")
+    assert "Ignored today: Sunrise" in await page.locator("#ignored-hint").text_content()
+    assert not await page.locator("#btn-save").is_disabled()
+    # the fixed time wins in the morning: now the sunrise point gives way
+    assert await page.locator("#conflict-row").is_visible()
+    await page.select_option("#in-conflict-morning", "fixed")
+    classes = await page.evaluate(handle)
+    assert "ignored" in classes[1] and "ignored" not in classes[0]
+    assert await page.evaluate("() => card._isDirty")
+    await page.evaluate("() => card._saveCurve()")
+    call = await page.evaluate("() => window.__calls.at(-1)[2]")
+    assert call["conflicts"] == {"morning": "fixed", "evening": "sun"}
+    assert call["points"][0] == points[0]  # stored time, not today's
+    await page.evaluate("() => card._undoLast()")
+    assert await page.evaluate("() => card._conflicts.morning") == "sun"
+    # sunrise back before 09:00: nothing is ignored
+    await _set_points(page, points, extra={"sun_event_times": {"sunrise": 500}})
+    assert "ignored" not in "".join(await page.evaluate(handle))
+    assert page.errors == []
+
+
+async def test_date_preview_shows_a_crossing_without_changing_the_curve(page):
+    await _set_hass(page, "auto")
+    points = [{**POINTS[0], "sun_event": "sunrise", "offset": 0}, *POINTS[1:]]
+    await _set_points(page, points, extra={"sun_event_times": {"sunrise": 420}})
+    await page.evaluate("""() => {
+        window.__ws = [];
+        card._hass.callWS = async (msg) => { window.__ws.push(msg); return { response: { sun_event_times: { sunrise: 545 } } }; };
+    }""")
+    handle = "() => [...card.shadowRoot.querySelectorAll('#handles-b .handle')].map(h => h.className).join()"
+    assert "ignored" not in await page.evaluate(handle)
+    assert await page.locator("#preview-row").is_visible()
+    assert not await page.locator("#btn-preview-today").is_visible()
+    # December: sunrise at 09:05 crosses the fixed 09:00 point
+    await page.fill("#in-preview-date", "2026-12-21")
+    await page.dispatch_event("#in-preview-date", "change")
+    await frames(page)
+    msg = await page.evaluate("() => window.__ws.at(-1)")
+    assert msg["service"] == "get_curve" and msg["return_response"] is True
+    assert msg["service_data"]["date"] == "2026-12-21"
+    assert "ignored" in await page.evaluate(handle)
+    text = await page.locator("#validation-area").text_content()
+    assert "is ignored on " in text and "2026" in text and "Sunrise (09:05)" in text
+    assert not await page.evaluate("() => card._isDirty")  # a preview changes nothing to save
+    # a sensor update (today's sun times) keeps the preview
+    await page.evaluate("""(h) => { h.callService = card._hass.callService; h.callWS = card._hass.callWS; card.hass = h; }""",
+                        _hass("auto", extra={"control_points": points, "sun_event_times": {"sunrise": 421}}))
+    await frames(page)
+    assert "ignored" in await page.evaluate(handle)
+    # back to today
+    await page.click("#btn-preview-today")
+    await frames(page)
+    assert "ignored" not in await page.evaluate(handle)
+    assert await page.evaluate("() => card._points[0].t") == 421
+    assert page.errors == []
+
+
+async def test_conflict_choices_only_where_they_can_matter(page):
+    await _set_hass(page, "auto")
+    await _set_points(page, POINTS, extra={"sun_event_times": {"sunrise": 420, "sunset": 1290}})
+    assert not await page.locator("#conflict-row").is_visible()  # only fixed points
+    # a sunrise point in the morning: only the morning choice, with the Home Assistant sun icon
+    await page.evaluate("() => { card._select(0); const el = card.shadowRoot.getElementById('in-anchor');"
+                        " el.value = 'sunrise'; el.dispatchEvent(new Event('change')); }")
+    assert await page.locator("#in-conflict-morning").is_visible()
+    assert not await page.locator("#in-conflict-evening").is_visible()
+    icons = "() => [...card.shadowRoot.querySelectorAll('#handles-b .sun-icon')].map(i => i.dataset.event)"
+    assert await page.evaluate(icons) == ["sunrise"]
+    # a sunset point in the evening shows the evening choice as well
+    await page.evaluate("() => { card._select(card._points.length - 1); const el = card.shadowRoot.getElementById('in-anchor');"
+                        " el.value = 'sunset'; el.dispatchEvent(new Event('change')); }")
+    assert await page.locator("#in-conflict-evening").is_visible()
+    assert await page.evaluate(icons) == ["sunrise", "sunset"]
+    assert "Prefer sun times over fixed times" in await page.locator("#conflict-row").text_content()
+    assert page.errors == []
+
+
 async def test_a09_german_texts(page):
     await _set_hass(page, "sleep", language="de")
     texts = await page.evaluate("""() => ({

@@ -47,7 +47,7 @@ from .const import (
 )
 from . import ha_internals
 from .conflicts import async_check_conflicts
-from .logic.hcl_math import HCLCalculator, saved_points
+from .logic.hcl_math import HCLCalculator, saved_conflicts, saved_points
 from .logic.override_manager import OverrideManager
 from .services import async_register_services
 from .logic.daylight_compensation import (
@@ -204,12 +204,12 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: HCLConfigEntry) -> bool:
     """Set up HCL Lighting from a config entry."""
     # Initialize Shared Calculator
-    hcl_calc = HCLCalculator()
+    hcl_calc = HCLCalculator(hass)
     
     # The curve saved in the card stretched to the current wake and sleep
     # time, else the default curve of these times (RM-E05)
     try:
-        hcl_calc.calculate_curve_from_points(saved_points(entry.options))
+        hcl_calc.calculate_curve_from_points(saved_points(entry.options), saved_conflicts(entry.options))
     except Exception:
         _LOGGER.exception("Failed to load the saved curve, using the default curve")
         hcl_calc.generate_curve(

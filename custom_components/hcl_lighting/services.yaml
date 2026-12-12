@@ -19,6 +19,10 @@ update_curve:
             - apply
             - save
             - revert
+    conflicts:
+      required: false
+      selector:
+        object:
 
 apply:
   fields:
@@ -99,3 +103,7 @@ get_curve:
       selector:
         entity:
           integration: hcl_lighting
+    date:
+      required: false
+      selector:
+        date:

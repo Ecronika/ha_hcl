@@ -23,7 +23,7 @@ from .const import (
 )
 from .entity import HCLEntity
 from .ha_internals import action_context
-from .logic.hcl_math import anchor_pair_error, saved_points
+from .logic.hcl_math import anchor_pair_error, saved_conflicts, saved_points
 from .runtime import HCLConfigEntry
 from .services import async_check_lights
 
@@ -91,7 +91,7 @@ async def async_set_anchor_time(
     calculator = runtime.calculator
     if not calculator.preview_active:
         # A running preview stays until it is saved, reverted or reloaded
-        calculator.calculate_curve_from_points(saved_points(new_options))
+        calculator.calculate_curve_from_points(saved_points(new_options), saved_conflicts(new_options))
     if key == CONF_WAKE_TIME and runtime.mode_select is not None:
         runtime.mode_select.async_wake_time_changed()
     _LOGGER.debug("%s of %s set to %s", key, entry.title, new_value)
