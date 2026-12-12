@@ -81,3 +81,42 @@ def test_card_and_integration_compute_the_same_curve():
                 b_py, _k = calc.get_hcl_values(now, limit["minB"], limit["maxB"])
                 b_js = max(1, row[2 + index])  # the integration never sends less than 1 %
                 assert abs(b_js - b_py) <= 0.5 + 1e-6, (name, minute, limit, b_js, b_py, b_raw)
+
+
+@pytest.mark.skipif(
+    NODE is None and os.environ.get("HCL_TEST_REQUIRE_NODE") != "1", reason="Node.js not installed"
+)
+def test_card_and_integration_ignore_the_same_crossed_points():
+    from custom_components.hcl_lighting.logic.hcl_math import SUN_EVENTS, resolve_curve
+
+    assert NODE is not None, "Node.js is required (HCL_TEST_REQUIRE_NODE=1)"
+    rnd = random.Random(11)
+    cases = []
+    for _ in range(300):
+        times = sorted(rnd.sample(range(0, 1440, 10), rnd.randint(2, 8)))
+        points = []
+        for t in times:
+            point = {"t": t, "b": 50, "k": 3000}
+            if rnd.random() < 0.4:
+                point.update(sun_event=rnd.choice(SUN_EVENTS), offset=rnd.randint(-120, 120))
+            points.append(point)
+        sun = {e: (rnd.randrange(1440) if rnd.random() < 0.9 else None) for e in SUN_EVENTS}
+        conflicts = {"morning": rnd.choice(["sun", "fixed"]), "evening": rnd.choice(["sun", "fixed"])}
+        cases.append([points, sun, conflicts])
+    src = CARD.read_text(encoding="utf-8")
+    maths = src[src.index("// ---------------------------------------------------------------- 2. curve maths"):
+                src.index("// ---------------------------------------------------------------- 3. formatting")]
+    script = maths + f"""
+const out = {json.dumps(cases)}.map(([pts, sun, c]) => {{
+  const card = hclApplySun(hclNormalize(pts), sun);
+  const ignored = hclIgnored(card, sun, c);
+  return [...ignored].map(([i, j]) => [hclRef(card[i]), hclRef(card[j])]).sort((a, b) => a[0] - b[0]);
+}});
+console.log(JSON.stringify(out));
+"""
+    js = json.loads(subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True).stdout)
+    assert sum(bool(card) for card in js) > 30  # the cases do cross
+    for (points, sun, conflicts), card in zip(cases, js):
+        _resolved, ignored = resolve_curve(points, sun, conflicts)
+        expected = sorted([points[i]["t"], points[j]["t"]] for i, j in ignored.items())
+        assert card == expected, (points, sun, conflicts)

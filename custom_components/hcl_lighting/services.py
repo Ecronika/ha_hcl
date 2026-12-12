@@ -14,6 +14,7 @@ from homeassistant.exceptions import ServiceValidationError, Unauthorized, Unkno
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_CURVE_CONFIG,
@@ -25,7 +26,16 @@ from .const import (
     SERVICE_UPDATE_CURVE,
     signal_update,
 )
-from .logic.hcl_math import default_points, normalize_points, saved_points
+from .logic.hcl_math import (
+    CONFLICT_CHOICES,
+    SUN_EVENTS,
+    default_points,
+    normalize_conflicts,
+    normalize_points,
+    saved_conflicts,
+    saved_points,
+    sun_times_on,
+)
 from .runtime import loaded_runtime
 
 if TYPE_CHECKING:
@@ -58,14 +68,20 @@ SET_SCENARIO_SCHEMA = vol.Schema(
         vol.Optional("duration"): vol.All(vol.Coerce(int), vol.Range(min=0, max=1440)),
     }
 )
-GET_CURVE_SCHEMA = vol.Schema({vol.Required("entity_id"): cv.entity_id})
+GET_CURVE_SCHEMA = vol.Schema({
+    vol.Required("entity_id"): cv.entity_id,
+    # Solar times of another day (the card previews crossings with it)
+    vol.Optional("date"): cv.date,
+})
 _POINT_SCHEMA = vol.Schema(
     {
         vol.Required("t"): vol.All(vol.Coerce(int), vol.Range(min=0, max=1440)),
         vol.Required("b"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
         vol.Required("k"): vol.All(vol.Coerce(int), vol.Range(min=2000, max=7000)),
+        vol.Optional("sun_event"): vol.In(SUN_EVENTS),
+        vol.Optional("offset"): vol.All(vol.Coerce(int), vol.Range(min=-1439, max=1439)),
     },
-    # other keys are dropped: only t, b, k are stored (RM-B40)
+    # Unknown keys are dropped; solar metadata is optional for existing curves.
     extra=vol.REMOVE_EXTRA,
 )
 
@@ -75,6 +91,8 @@ def _validate_update_curve(data: dict) -> dict:
     if data["mode"] != "revert" and len(data.get("points") or []) < 2:
         raise vol.Invalid("points (at least 2) are required for mode " + data["mode"])
     points = data.get("points") or []
+    if any("offset" in p and "sun_event" not in p for p in points):
+        raise vol.Invalid("offset requires sun_event")
     times = [point["t"] for point in points]
     duplicates = sorted({t for t in times if times.count(t) > 1})
     if duplicates:
@@ -83,10 +101,14 @@ def _validate_update_curve(data: dict) -> dict:
             + ", ".join(str(t) for t in duplicates)
         )
     # 00:00 (t=0) and 24:00 (t=1440) are the same moment of the daily curve
-    at_midnight = {(p["b"], p["k"]) for p in points if p["t"] in (0, 1440)}
+    at_midnight = {
+        (p["b"], p["k"], p.get("sun_event"), p.get("offset", 0))
+        for p in points if p["t"] in (0, 1440)
+    }
     if len(at_midnight) > 1:
         raise vol.Invalid(
-            "points at 00:00 (t=0) and 24:00 (t=1440) are the same moment and must have the same values"
+            "points at 00:00 (t=0) and 24:00 (t=1440) are the same moment "
+            "and must have the same values and time anchor"
         )
     return data
 
@@ -97,6 +119,13 @@ UPDATE_CURVE_SCHEMA = vol.All(
             vol.Required("entity_id"): cv.entity_id,
             vol.Optional("mode", default="preview"): vol.In(["preview", "apply", "save", "revert"]),
             vol.Optional("points"): [_POINT_SCHEMA],
+            # Which point gives way when a sun anchor crosses a fixed or another sun point
+            vol.Optional("conflicts"): vol.Schema(
+                {
+                    vol.Optional("morning"): vol.In(CONFLICT_CHOICES),
+                    vol.Optional("evening"): vol.In(CONFLICT_CHOICES),
+                }
+            ),
         }
     ),
     _validate_update_curve,
@@ -198,8 +227,13 @@ def async_register_services(hass: HomeAssistant) -> None:
         hcl_calc = runtime.calculator
 
         # 1. Update the calculator in memory
+        entry_options = hass.config_entries.async_get_entry(entry_id).options
+        # Without preferences the saved ones stay
+        conflicts = normalize_conflicts(
+            {**saved_conflicts(entry_options), **(call.data.get("conflicts") or {})}
+        )
         if points:
-            hcl_calc.calculate_curve_from_points(points)
+            hcl_calc.calculate_curve_from_points(points, conflicts)
         # Preview/apply: unsaved points; save/revert: the stored curve applies again
         hcl_calc.preview_active = mode in ("preview", "apply")
 
@@ -219,13 +253,15 @@ def async_register_services(hass: HomeAssistant) -> None:
                 # keeps following the times (way back from an own curve)
                 new_options.pop(CONF_CURVE_CONFIG, None)
             else:
-                # Reference curve with the times it was drawn for (version 3)
+                # Reference times for fixed curves; solar metadata in version 4.
                 new_options[CONF_CURVE_CONFIG] = {
-                    "version": 3,
+                    "version": 4 if any("sun_event" in p for p in points) else 3,
                     "points": points,
                     CONF_WAKE_TIME: wake,
                     CONF_SLEEP_TIME: sleep,
                 }
+                if any("sun_event" in p for p in points):
+                    new_options[CONF_CURVE_CONFIG]["conflicts"] = conflicts
             # Only the curve part: another change still waiting for the update
             # listener (e.g. options just saved) must reload as before
             runtime.applied_config = dataclasses.replace(
@@ -238,7 +274,9 @@ def async_register_services(hass: HomeAssistant) -> None:
         if mode == "revert":
             config_entry = hass.config_entries.async_get_entry(entry_id)
             # The saved curve stretched to the current times, else the default curve
-            hcl_calc.calculate_curve_from_points(saved_points(config_entry.options))
+            hcl_calc.calculate_curve_from_points(
+                saved_points(config_entry.options), saved_conflicts(config_entry.options)
+            )
             _LOGGER.debug("Reverted the curve of %s to the saved configuration", entry_id)
             # Notify frontend to refresh
             async_dispatcher_send(hass, signal_update(entry_id), call.context)
@@ -291,12 +329,17 @@ def async_register_services(hass: HomeAssistant) -> None:
         def anchor(key: str) -> str:
             return anchor_time(entry.options, key)[:5]
 
+        day = call.data.get("date") or dt_util.now().date()
+
         return {
-            "points": [dict(p) for p in runtime.calculator.active_curve],
+            "points": [dict(p) for p in runtime.calculator.resolved_points(dt_util.now())],
+            "conflicts": dict(runtime.calculator.conflicts),
             "saved_points": [dict(p) for p in saved] if saved else None,
             "preview_active": bool(runtime.calculator.preview_active),
             "wake_time": anchor(CONF_WAKE_TIME),
             "sleep_time": anchor(CONF_SLEEP_TIME),
+            "date": day.isoformat(),
+            "sun_event_times": sun_times_on(hass, day),
         }
 
     hass.services.async_register(DOMAIN, SERVICE_UPDATE_CURVE, _update_curve, schema=UPDATE_CURVE_SCHEMA)

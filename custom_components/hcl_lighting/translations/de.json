@@ -179,11 +179,15 @@
                 },
                 "points": {
                     "name": "Stützpunkte",
-                    "description": "Stützpunkte mit t (0-1440 min), b (0-100 %) und k (2000-7000 K), mindestens 2, jede Uhrzeit nur einmal. Nicht nötig für revert."
+                    "description": "Stützpunkte mit t (0-1440 min), b (0-100 %) und k (2000-7000 K), mindestens 2, jede Uhrzeit nur einmal. Optional sun_event: sunrise, sunset, dawn, dusk (bürgerlich), nautical_dawn, nautical_dusk, astronomical_dawn, astronomical_dusk, noon oder midnight; offset: -1439 bis 1439 Minuten (Standard 0). t gilt als Ersatz, wenn das Ereignis nicht stattfindet. Nicht nötig für revert."
                 },
                 "mode": {
                     "name": "Modus",
                     "description": "preview/apply: Punkte bis zum nächsten Neuladen nutzen; save: speichern; revert: gespeicherte Kurve neu laden."
+                },
+                "conflicts": {
+                    "name": "Sonnen-Konflikte",
+                    "description": "Welcher Punkt ignoriert wird, wenn eine Sonnenzeit einen festen Punkt überholt: morning und evening, jeweils sun oder fixed. sun ignoriert den festen Punkt (Standard). Ohne Angabe bleibt die gespeicherte Einstellung."
                 }
             }
         },
@@ -252,6 +256,10 @@
                 "entity_id": {
                     "name": "HCL-Instanz",
                     "description": "Eine Entität der HCL-Instanz (Schalter, Szenario oder Sensor)."
+                },
+                "date": {
+                    "name": "Tag",
+                    "description": "Tag für sun_event_times (Standard: heute)."
                 }
             }
         }

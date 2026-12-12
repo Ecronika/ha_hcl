@@ -31,6 +31,41 @@ const HCL_STRINGS = {
         close_editor: "Close editor",
         brightness: "Brightness",
         color_temp: "Colour temperature",
+        brightness_only: "Brightness only",
+        color_failed: "Changing colour adaptation failed: {msg}",
+        time_anchor: "Time anchor",
+        fixed_time: "Fixed time",
+        offset: "Offset (min)",
+        sun_sunrise: "Sunrise",
+        sun_sunset: "Sunset",
+        sun_dawn: "Civil dawn",
+        sun_dusk: "Civil dusk",
+        sun_nautical_dawn: "Nautical dawn",
+        sun_nautical_dusk: "Nautical dusk",
+        sun_astronomical_dawn: "Astronomical dawn",
+        sun_astronomical_dusk: "Astronomical dusk",
+        sun_noon: "Solar noon",
+        sun_midnight: "Solar midnight",
+        sun_missing: "{event} does not occur {day}. Using the stored point time.",
+        sun_collision: "Two points have the same time. Change their anchors or offsets.",
+        anchored_to: "follows {event}",
+        ignored_short: "ignored {day}",
+        ignored_by: "Ignored {day}: {event} ({time}) crossed this point. It applies again when {event} moves back.",
+        ignored_warning: "The point at {point} is ignored {day}: {event} ({time}) crossed it.",
+        ignored_by_fixed: "Ignored {day}: its sun time crossed the fixed point at {time}. It applies again when the sun time moves back.",
+        ignored_warning_fixed: "The {event} point ({point}) is ignored {day}: it crossed the fixed point at {time}.",
+        day_today: "today",
+        day_on: "on {date}",
+        preview_date: "Preview sun times for",
+        preview_today: "Today",
+        preview_failed: "Could not get the sun times of that day.",
+        conflict_title: "When a sun time crosses a fixed point:",
+        conflict_morning: "Morning",
+        conflict_evening: "Afternoon/evening",
+        conflict_sun: "Prefer sun times over fixed times",
+        conflict_fixed: "Prefer fixed times over sun times",
+        brightness_only_help: "Applies at once to all lights of this instance: they get brightness only, no colour temperature.",
+        invalid_offset: "Enter an offset between -1439 and 1439 minutes.",
         time: "Time",
         now: "Now",
         anchor_times: "Wake {wake} · Sleep {sleep}",
@@ -117,6 +152,41 @@ const HCL_STRINGS = {
         close_editor: "Bearbeitung schließen",
         brightness: "Helligkeit",
         color_temp: "Farbtemperatur",
+        brightness_only: "Nur Helligkeit",
+        color_failed: "Farbanpassung ändern fehlgeschlagen: {msg}",
+        time_anchor: "Zeitbezug",
+        fixed_time: "Feste Uhrzeit",
+        offset: "Versatz (Min)",
+        sun_sunrise: "Sonnenaufgang",
+        sun_sunset: "Sonnenuntergang",
+        sun_dawn: "Bürgerliche Morgendämmerung",
+        sun_dusk: "Bürgerliche Abenddämmerung",
+        sun_nautical_dawn: "Nautische Morgendämmerung",
+        sun_nautical_dusk: "Nautische Abenddämmerung",
+        sun_astronomical_dawn: "Astronomische Morgendämmerung",
+        sun_astronomical_dusk: "Astronomische Abenddämmerung",
+        sun_noon: "Sonnenhöchststand",
+        sun_midnight: "Sonnenmitternacht",
+        sun_missing: "{event} findet {day} nicht statt. Die gespeicherte Punktzeit wird verwendet.",
+        sun_collision: "Zwei Punkte liegen zur selben Zeit. Zeitbezug oder Versatz ändern.",
+        anchored_to: "folgt {event}",
+        ignored_short: "{day} ignoriert",
+        ignored_by: "{Day} ignoriert: {event} ({time}) hat diesen Punkt überholt. Er gilt wieder, wenn {event} zurückwandert.",
+        ignored_warning: "Der Punkt um {point} wird {day} ignoriert: {event} ({time}) hat ihn überholt.",
+        ignored_by_fixed: "{Day} ignoriert: Seine Sonnenzeit hat den festen Punkt um {time} überholt. Er gilt wieder, wenn die Sonnenzeit zurückwandert.",
+        ignored_warning_fixed: "Der {event}-Punkt ({point}) wird {day} ignoriert: Er hat den festen Punkt um {time} überholt.",
+        day_today: "heute",
+        day_on: "am {date}",
+        preview_date: "Sonnenzeiten anzeigen für",
+        preview_today: "Heute",
+        preview_failed: "Die Sonnenzeiten dieses Tages konnten nicht abgerufen werden.",
+        conflict_title: "Wenn eine Sonnenzeit einen festen Punkt überholt:",
+        conflict_morning: "Morgens",
+        conflict_evening: "Nachmittags/abends",
+        conflict_sun: "Sonnenzeiten vor festen Zeiten bevorzugen",
+        conflict_fixed: "Feste Zeiten vor Sonnenzeiten bevorzugen",
+        brightness_only_help: "Gilt sofort für alle Lichter dieser Instanz: Sie erhalten nur Helligkeit, keine Farbtemperatur.",
+        invalid_offset: "Versatz zwischen -1439 und 1439 Minuten eingeben.",
         time: "Uhrzeit",
         now: "Jetzt",
         anchor_times: "Aufwachen {wake} · Schlafen {sleep}",
@@ -215,6 +285,24 @@ const HCL_CHART_VERSION = "4.5.1";
 // ---------------------------------------------------------------- 2. curve maths
 const HCL_STEP = 15; // minutes
 const HCL_DAY = 1440;
+// In the order of the day (the anchor list shows them like this)
+const HCL_SUN_EVENTS = ["astronomical_dawn", "nautical_dawn", "dawn", "sunrise", "noon",
+    "sunset", "dusk", "nautical_dusk", "astronomical_dusk", "midnight"];
+// Icons of the sun triggers in Home Assistant (Material Design Icons, Apache-2.0)
+const HCL_MDI_SUNSET_UP = "M3,12H7A5,5 0 0,1 12,7A5,5 0 0,1 17,12H21A1,1 0 0,1 22,13A1,1 0 0,1 21,14H3A1,1 0 0,1 2,13A1,1 0 0,1 3,12M15,12A3,3 0 0,0 12,9A3,3 0 0,0 9,12H15M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M12.71,16.3L15.82,19.41C16.21,19.8 16.21,20.43 15.82,20.82C15.43,21.21 14.8,21.21 14.41,20.82L12,18.41L9.59,20.82C9.2,21.21 8.57,21.21 8.18,20.82C7.79,20.43 7.79,19.8 8.18,19.41L11.29,16.3C11.5,16.1 11.74,16 12,16C12.26,16 12.5,16.1 12.71,16.3Z";
+const HCL_MDI_SUNSET_DOWN = "M3,12H7A5,5 0 0,1 12,7A5,5 0 0,1 17,12H21A1,1 0 0,1 22,13A1,1 0 0,1 21,14H3A1,1 0 0,1 2,13A1,1 0 0,1 3,12M15,12A3,3 0 0,0 12,9A3,3 0 0,0 9,12H15M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M12.71,20.71L15.82,17.6C16.21,17.21 16.21,16.57 15.82,16.18C15.43,15.79 14.8,15.79 14.41,16.18L12,18.59L9.59,16.18C9.2,15.79 8.57,15.79 8.18,16.18C7.79,16.57 7.79,17.21 8.18,17.6L11.29,20.71C11.5,20.9 11.74,21 12,21C12.26,21 12.5,20.9 12.71,20.71Z";
+const HCL_SUN_ICONS = {
+    sunrise: HCL_MDI_SUNSET_UP,
+    dawn: HCL_MDI_SUNSET_UP,
+    nautical_dawn: HCL_MDI_SUNSET_UP,
+    astronomical_dawn: HCL_MDI_SUNSET_UP,
+    sunset: HCL_MDI_SUNSET_DOWN,
+    dusk: HCL_MDI_SUNSET_DOWN,
+    nautical_dusk: HCL_MDI_SUNSET_DOWN,
+    astronomical_dusk: HCL_MDI_SUNSET_DOWN,
+    noon: "M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M3.36,17L5.12,13.23C5.26,14 5.53,14.78 5.95,15.5C6.37,16.24 6.91,16.86 7.5,17.37L3.36,17M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M20.64,17L16.5,17.36C17.09,16.85 17.62,16.22 18.04,15.5C18.46,14.77 18.73,14 18.87,13.21L20.64,17M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z",
+    midnight: "M17.75,4.09L15.22,6.03L16.13,9.09L13.5,7.28L10.87,9.09L11.78,6.03L9.25,4.09L12.44,4L13.5,1L14.56,4L17.75,4.09M21.25,11L19.61,12.25L20.2,14.23L18.5,13.06L16.8,14.23L17.39,12.25L15.75,11L17.81,10.95L18.5,9L19.19,10.95L21.25,11M18.97,15.95C19.8,15.87 20.69,17.05 20.16,17.8C19.84,18.25 19.5,18.67 19.08,19.07C15.17,23 8.84,23 4.94,19.07C1.03,15.17 1.03,8.83 4.94,4.93C5.34,4.53 5.76,4.17 6.21,3.85C6.96,3.32 8.14,4.21 8.06,5.04C7.79,7.9 8.75,10.87 10.95,13.06C13.14,15.26 16.1,16.22 18.97,15.95M17.33,17.97C14.5,17.81 11.7,16.64 9.53,14.5C7.36,12.31 6.2,9.5 6.04,6.68C3.23,9.82 3.34,14.64 6.35,17.66C9.37,20.67 14.19,20.78 17.33,17.97Z",
+};
 
 // Control points: 24:00 (t=1440) is the same moment as 00:00 and becomes t=0
 // (if both exist, 00:00 wins), sorted, each time once (as the integration does).
@@ -225,20 +313,107 @@ function hclNormalize(points) {
     const out = [];
     const seen = new Set();
     valid
-        .map(p => ({ t: Math.round(Number(p.t)), b: Number(p.b), k: Number(p.k) }))
+        .map(p => ({ t: Math.round(Number(p.t)), b: Number(p.b), k: Number(p.k),
+            ...(HCL_SUN_EVENTS.includes(p.sun_event) ? { sun_event: p.sun_event, offset: Number(p.offset || 0),
+                ...(Number.isFinite(p.ref) ? { ref: p.ref } : {}) } : {}) }))
         .filter(p => !(p.t === HCL_DAY && hasMidnight))
         .map(p => ({ ...p, t: p.t === HCL_DAY ? 0 : p.t }))
         .filter(p => p.t >= 0 && p.t < HCL_DAY)
         .sort((a, c) => a.t - c.t)
-        .forEach(p => { if (!seen.has(p.t)) { seen.add(p.t); out.push(p); } });
+        .forEach(p => {
+            if (!seen.has(p.t) || p.sun_event || out.some(q => q.t === p.t && q.sun_event)) {
+                seen.add(p.t); out.push(p);
+            }
+        });
     return out;
 }
 
-function hclKey(points) {
-    return JSON.stringify((points || []).map(p => [p.t, p.b, p.k]));
+// Stored time of a point: anchored points keep it in ref, t is today's time
+const hclRef = (p) => (Number.isFinite(p.ref) ? p.ref : p.t);
+
+// Compares curves as stored; the conflict preferences only count with anchors
+function hclKey(points, conflicts) {
+    const rows = (points || []).map(p => p.sun_event
+        ? [hclRef(p), p.b, p.k, p.sun_event, p.offset || 0] : [hclRef(p), p.b, p.k])
+        .sort((a, c) => a[0] - c[0]);
+    const anchored = rows.some(row => row.length > 3);
+    return JSON.stringify(anchored ? [rows, hclConflicts(conflicts)] : rows);
 }
 
 const hclMod = (x) => ((x % HCL_DAY) + HCL_DAY) % HCL_DAY;
+
+// Which point gives way when a sun anchor crosses another point (see resolve_curve)
+const HCL_CONFLICTS = { morning: "sun", evening: "sun" };
+const HCL_CONFLICT_CHOICES = ["sun", "fixed"];
+function hclConflicts(conflicts) {
+    const c = conflicts || {};
+    const pick = (key) => (HCL_CONFLICT_CHOICES.includes(c[key]) ? c[key] : HCL_CONFLICTS[key]);
+    return { morning: pick("morning"), evening: pick("evening") };
+}
+
+const hclHalf = (minute) => (minute < 720 ? "morning" : "evening");
+
+// Halves of the day whose preference can matter: a fixed point and a sun
+// point in the same half, or a fixed point of that half crossed today
+function hclConflictHalves(points, ignored) {
+    const halves = new Set();
+    const sunHalves = new Set(points.filter(p => p.sun_event).flatMap(p => [hclHalf(hclRef(p)), hclHalf(p.t)]));
+    points.forEach(p => { if (!p.sun_event && sunHalves.has(hclHalf(hclRef(p)))) halves.add(hclHalf(hclRef(p))); });
+    (ignored || new Map()).forEach((j, i) => {
+        const fixed = [points[i], points[j]].find(p => p && !p.sun_event);
+        if (fixed) halves.add(hclHalf(hclRef(fixed)));
+    });
+    return halves;
+}
+
+// Today's time of the anchored points (in place, sorted); the stored time
+// stays in ref and is the fallback while the event does not occur
+function hclApplySun(points, sunTimes) {
+    points.forEach(p => {
+        if (!p.sun_event) { delete p.ref; return; }
+        if (!Number.isFinite(p.ref)) p.ref = p.t;
+        const minute = (sunTimes || {})[p.sun_event];
+        p.t = Number.isFinite(minute) ? hclMod(minute + (p.offset || 0)) : p.ref;
+    });
+    return points.sort((a, c) => a.t - c.t);
+}
+
+// Points as the integration stores them (t = stored time, no ref)
+function hclStored(points) {
+    return hclNormalize((points || []).map(({ ref, ...p }) => ({ ...p, t: Number.isFinite(ref) ? ref : p.t })));
+}
+
+// Points crossed by a sun anchor today: Map index → index of the crossing
+// point. Mirrors resolve_curve of the integration (same order, same rules).
+function hclIgnored(points, sunTimes, conflicts) {
+    const c = hclConflicts(conflicts);
+    const ignored = new Map();
+    const anchored = points.map(p => !!p.sun_event && Number.isFinite((sunTimes || {})[p.sun_event]));
+    if (!anchored.some(Boolean)) return ignored;
+    const shift = points.map(p => hclMod(p.t - hclRef(p) + 720) - 720);
+    const order = points.map((_, i) => i).sort((a, b) => hclRef(points[a]) - hclRef(points[b]) || a - b);
+    order.forEach((i, pos) => {
+        order.slice(pos + 1).forEach(j => {
+            if (ignored.has(i) || ignored.has(j) || !(anchored[i] || anchored[j])) return;
+            const gap = hclMod(hclRef(points[j]) - hclRef(points[i])) + shift[j] - shift[i];
+            if (gap > 0 && gap < HCL_DAY) return;
+            // of two sun points the later one as drawn gives way
+            let loser = j;
+            if (!(anchored[i] && anchored[j])) {
+                const fixed = anchored[i] ? j : i;
+                loser = c[hclHalf(hclRef(points[fixed]))] === "sun" ? fixed : (fixed === j ? i : j);
+            }
+            ignored.set(loser, loser === i ? j : i);
+        });
+    });
+    return ignored;
+}
+
+// The points the curve follows today
+function hclActive(points, sunTimes, conflicts) {
+    const ignored = hclIgnored(points, sunTimes, conflicts);
+    return ignored.size ? points.filter((_, i) => !ignored.has(i)) : points;
+}
 
 function hclSlope(tPrev, yPrev, tCurr, yCurr, tNext, yNext) {
     const dtL = hclMod(tCurr - tPrev);
@@ -261,6 +436,7 @@ function hclHermite(t, h, y0, y1, m0, m1) {
 
 // Unrounded curve value at a minute of the day (PCHIP on the 24-h circle)
 function hclValueAt(points, minute) {
+    points = points.filter((p, i) => i === 0 || p.t !== points[i - 1].t);
     const n = points.length;
     if (!n) return { b: 0, k: 2700 };
     if (n < 2) return { b: points[0].b, k: points[0].k };
@@ -443,8 +619,9 @@ class HCLCurveCard extends HTMLElement {
 
         // State model: saved curve from the sensor ("server"), local draft
         // (_points, shown and edited) and whether the lights follow a preview.
-        this._server = { points: null, key: null, ref: null };
+        this._server = { points: null, key: null, ref: null, conflicts: hclConflicts() };
         this._points = [];
+        this._conflicts = hclConflicts();
         this._undo = [];
         this._selected = -1;
         this._revision = 0;
@@ -495,6 +672,11 @@ class HCLCurveCard extends HTMLElement {
     _t(key, params = {}) {
         const table = HCL_STRINGS[this._lang] || HCL_STRINGS.en;
         let text = table[key] ?? HCL_STRINGS.en[key] ?? key;
+        if (text.includes("{day}") || text.includes("{Day}")) {
+            // "today", or the previewed date
+            const day = this._previewSun ? this._t("day_on", { date: this._previewLabel() }) : this._t("day_today");
+            params = { day, Day: day.charAt(0).toUpperCase() + day.slice(1), ...params };
+        }
         Object.entries(params).forEach(([name, value]) => {
             text = text.split(`{${name}}`).join(value);
         });
@@ -529,8 +711,9 @@ class HCLCurveCard extends HTMLElement {
     }
 
     _resetData() {
-        this._server = { points: null, key: null, ref: null };
+        this._server = { points: null, key: null, ref: null, conflicts: hclConflicts() };
         this._points = [];
+        this._conflicts = hclConflicts();
         this._undo = [];
         this._selected = -1;
         this._isDirty = false;
@@ -610,10 +793,22 @@ class HCLCurveCard extends HTMLElement {
                 b: attrs.adapt_brightness_entity_id || null,
                 k: attrs.adapt_color_entity_id || null,
             };
+            const colorOff = this._colorDisabled();
+            if (colorOff !== this._colorOff) { this._colorOff = colorOff; visualsChanged = true; }
+            const sunTimes = attrs.sun_event_times || {};
+            if (JSON.stringify(sunTimes) !== JSON.stringify(this._todaySun)) {
+                this._todaySun = sunTimes;
+                // a date preview keeps its own sun times
+                if (!this._previewSun) {
+                    this._sunTimes = sunTimes;
+                    this._applySunTimes();
+                    visualsChanged = true;
+                }
+            }
             const defaults = Array.isArray(attrs.default_points) && attrs.default_points.length >= 2 ? attrs.default_points : null;
             if (JSON.stringify(defaults) !== JSON.stringify(this._defaultPoints)) { this._defaultPoints = defaults; visualsChanged = true; }
             if (this._syncMode(hass, attrs)) visualsChanged = true;
-            if (this._onServerPoints(attrs.control_points)) visualsChanged = true;
+            if (this._onServerPoints(attrs.control_points, attrs.sun_conflicts)) visualsChanged = true;
         }
         if (visualsChanged) this._renderAll();
         else this._renderStatus();
@@ -679,19 +874,22 @@ class HCLCurveCard extends HTMLElement {
     }
 
     // A new curve from the sensor. Returns true if the draft was replaced.
-    _onServerPoints(raw) {
+    _onServerPoints(raw, rawConflicts) {
         // Never replace points under the finger; the next update is processed
         // (even if nothing else changes until then)
         if (this._drag) { this._hassDeps = null; return false; }
-        if (raw === this._server.ref) return false;
-        const points = hclNormalize(raw);
-        const key = hclKey(points);
+        const conflicts = hclConflicts(rawConflicts);
+        if (raw === this._server.ref && JSON.stringify(conflicts) === JSON.stringify(this._server.conflicts)) return false;
+        // The sensor sends the stored times; anchored points move to today's time
+        const points = hclApplySun(hclNormalize(raw), this._sunTimes);
+        const key = hclKey(points, conflicts);
         this._server.ref = raw;
         if (key === this._server.key) return false;
         const previousKey = this._server.key;
         this._server.points = points;
+        this._server.conflicts = conflicts;
         this._server.key = key;
-        const draftKey = hclKey(this._points);
+        const draftKey = this._draftKey();
         if (this._savedKey === key) this._savedKey = null;
 
         const adoptAfterRevert = this._adoptRevision !== null && this._adoptRevision === this._revision;
@@ -710,14 +908,28 @@ class HCLCurveCard extends HTMLElement {
     _adopt(points, keepUndo = false) {
         if (!keepUndo) this._undo = [];
         this._points = points.map(p => ({ ...p }));
+        this._conflicts = { ...this._server.conflicts };
         this._selected = -1;
         this._serverChanged = false;
         this._recomputeDirty();
         this._afterEdit(true);
     }
 
+    _draftKey() {
+        return hclKey(this._points, this._conflicts);
+    }
+
+    // New solar times (next day, location): anchored points of the saved
+    // curve and the draft move with them; the selection stays on its point
+    _applySunTimes() {
+        if (this._server.points) hclApplySun(this._server.points, this._sunTimes);
+        const selected = this._points[this._selected];
+        hclApplySun(this._points, this._sunTimes);
+        if (selected) this._selected = this._points.indexOf(selected);
+    }
+
     _recomputeDirty() {
-        const key = hclKey(this._points);
+        const key = this._draftKey();
         this._isDirty = this._server.key !== null && key !== this._server.key && key !== this._savedKey;
     }
 
@@ -886,6 +1098,7 @@ class HCLCurveCard extends HTMLElement {
           #btn-release::before { content: " · "; color: var(--hcl-text); text-decoration: none; display: inline-block; white-space: pre; }
           .toggle-row { padding: 0 16px 8px 16px; }
           .editor-section[hidden] { display: none; }
+          .color-control[hidden] { display: none; }
           .charts {
               padding: 0 16px; display: grid; gap: 12px;
               grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
@@ -912,6 +1125,21 @@ class HCLCurveCard extends HTMLElement {
               border: 2px solid var(--card-background-color, #fff); box-sizing: border-box;
           }
           .handle::after { content: ''; position: absolute; inset: -10px; }
+          /* Follows a sun time: ring and sun mark (moves day by day) */
+          .handle.anchored { box-shadow: 0 0 0 2px var(--hcl-sun, #f9a825); }
+          .sun-icon {
+              position: absolute; left: 50%; top: -23px; width: 18px; height: 18px;
+              transform: translateX(-50%); fill: var(--hcl-sun, #f9a825); pointer-events: none;
+          }
+          /* Crossed by a sun time: not used today */
+          .handle.ignored {
+              background: var(--card-background-color, #fff) !important; opacity: 0.6;
+              border: 2px dashed var(--hcl-text-2);
+          }
+          .ignored-hint { color: var(--warning-color, #ffa600); }
+          #conflict-row select { max-width: 100%; }
+          #conflict-row[hidden], #preview-row[hidden] { display: none; }
+          .point-editor #in-preview-date { width: auto; min-width: 9.5rem; }
           /* larger touch target, same visible point (RM-B27) */
           @media (pointer: coarse) { .handle::after { inset: -16px; } }
           /* Native slider per point for keyboard and screen readers (RM-B28);
@@ -941,6 +1169,7 @@ class HCLCurveCard extends HTMLElement {
               padding: 12px 16px 0 16px; font-size: 0.8125rem; color: var(--hcl-text-2);
           }
           .point-editor label { display: flex; gap: 4px; align-items: center; }
+          .point-editor label[hidden] { display: none; }
           .point-editor input { width: 5.5em; border-radius: 8px; }
           .point-editor input[type=time] { width: 7.5em; }
           .point-editor input[aria-invalid=true] { border-color: var(--hcl-error); border-width: 2px; }
@@ -982,7 +1211,7 @@ class HCLCurveCard extends HTMLElement {
                       <canvas id="chartB" role="img"></canvas>
                       <div class="handle-layer" id="handles-b"></div>
                   </div>
-                  <div class="chart-wrapper">
+                  <div class="chart-wrapper color-control">
                       <span class="chart-label" data-i18n="color_temp" aria-hidden="true"></span>
                       <canvas id="chartK" role="img"></canvas>
                       <div class="handle-layer" id="handles-k"></div>
@@ -994,11 +1223,28 @@ class HCLCurveCard extends HTMLElement {
                   <button id="btn-delete" class="icon" data-i18n-title="delete_title">−</button>
                   <button id="btn-undo" class="icon" data-i18n-title="undo_title">↶</button>
                   <label><span data-i18n="time"></span><input id="in-t" type="time" step="900"></label>
+                  <label><span data-i18n="time_anchor"></span><select id="in-anchor">
+                      <option value="" data-i18n="fixed_time"></option>
+                      ${HCL_SUN_EVENTS.map(event => `<option value="${event}" data-i18n="sun_${event}"></option>`).join("")}
+                  </select></label>
+                  <label id="offset-label" hidden><span data-i18n="offset"></span><input id="in-offset" type="number" min="-1439" max="1439" step="1"></label>
                   <label><span data-i18n="brightness"></span><input id="in-b" type="number" min="0" max="100" step="1" inputmode="numeric">%</label>
-                  <label><span data-i18n="color_temp"></span><input id="in-k" type="number" min="2000" max="7000" step="50" inputmode="numeric">K</label>
+                  <label class="color-control"><span data-i18n="color_temp"></span><input id="in-k" type="number" min="2000" max="7000" step="50" inputmode="numeric">K</label>
                   <span class="hint" id="editor-hint" data-i18n="no_selection"></span>
+                  <span class="hint ignored-hint" id="ignored-hint" hidden></span>
               </div>
-              <div class="footer-section" aria-hidden="true">
+              <div class="point-editor" id="preview-row" hidden>
+                  <label><span data-i18n="preview_date"></span><input id="in-preview-date" type="date"></label>
+                  <button id="btn-preview-today" data-i18n="preview_today" hidden></button>
+              </div>
+              <div class="point-editor" id="conflict-row" hidden>
+                  <span data-i18n="conflict_title"></span>
+                  ${["morning", "evening"].map(half => `<label><span data-i18n="conflict_${half}"></span><select id="in-conflict-${half}">
+                      <option value="sun" data-i18n="conflict_sun"></option>
+                      <option value="fixed" data-i18n="conflict_fixed"></option>
+                  </select></label>`).join("")}
+              </div>
+              <div class="footer-section color-control" aria-hidden="true">
                   <div class="color-caption" data-i18n="color_bar"></div>
                   <div class="color-bar" id="color-bar-gradient"></div>
               </div>
@@ -1018,6 +1264,11 @@ class HCLCurveCard extends HTMLElement {
         $("btn-toggle-editor").addEventListener("click", () => this._toggleEditor());
         $("btn-default").addEventListener("click", () => this._loadDefaultCurve());
         $("btn-release").addEventListener("click", () => this._releaseManual());
+        ["in-anchor", "in-offset"].forEach(id => $(id).addEventListener("change", () => this._applyAnchor()));
+        $("in-preview-date").addEventListener("change", (e) => this._setPreviewDate(e.target.value));
+        $("btn-preview-today").addEventListener("click", () => this._setPreviewDate(""));
+        ["morning", "evening"].forEach(half => $(`in-conflict-${half}`)
+            .addEventListener("change", (e) => this._setConflict(half, e.target.value)));
         ["in-t", "in-b", "in-k"].forEach(id => $(id).addEventListener("change", () => this._applyNumeric()));
         $("chartB").addEventListener("dblclick", (e) => this._onChartDblClick(e));
         $("chartK").addEventListener("dblclick", (e) => this._onChartDblClick(e));
@@ -1266,6 +1517,7 @@ class HCLCurveCard extends HTMLElement {
         // Skip while the editor is hidden (no layout)
         if (this._chartB.canvas.clientWidth === 0) return;
 
+        this._ignoredNow = hclIgnored(this._points, this._sunTimes, this._conflicts);
         const data = this._calculateCurve();
         const effective = data.b.map(b => hclEffectiveB(b, this._limits));
         const limited = effective.some((b, i) => Math.abs(b - data.b[i]) > 0.5);
@@ -1331,7 +1583,7 @@ class HCLCurveCard extends HTMLElement {
         const valid = (st) => !!st && st.state !== "" && Number.isFinite(Number(st.state));
         if (mode === "sleep") {
             parts.push(this._t("sleep_now"));
-        } else if (valid(bState) && valid(kState)) {
+        } else if (valid(bState) && (this._colorDisabled() || valid(kState))) {
             // Base -> effective with the reason when an environmental feature
             // changes the value (RM-E01, E01-3); older integrations without
             // these attributes show the value alone
@@ -1340,17 +1592,15 @@ class HCLCurveCard extends HTMLElement {
             const base = Number(attrs.base_value);
             const changed = Number.isFinite(base) && Math.round(base) !== Math.round(b);
             // colour temperature changed by Visual Harmony (RM-E04)
-            const kAttrs = kState.attributes || {};
-            const k = Number(kState.state);
+            const kAttrs = (kState && kState.attributes) || {};
+            const k = kState ? Number(kState.state) : NaN;
             const baseK = Number(kAttrs.base_value);
             const kChanged = Number.isFinite(baseK) && Math.round(baseK) !== Math.round(k);
-            parts.push(
-                changed ? `${f.percent(base)} → ${f.percent(b)}` : f.percent(b),
-                kChanged ? `${f.kelvin(baseK)} → ${f.kelvin(k)}` : f.kelvin(k),
-            );
+            parts.push(changed ? `${f.percent(base)} → ${f.percent(b)}` : f.percent(b));
+            if (!this._colorDisabled()) parts.push(kChanged ? `${f.kelvin(baseK)} → ${f.kelvin(k)}` : f.kelvin(k));
             const note = this._environmentNote(attrs.environment_status, attrs.environment_reason, changed);
             if (note) parts.push(note);
-            if (kChanged && String(kAttrs.environment_reason || "").startsWith("harmony_")) parts.push(this._t("env_harmony"));
+            if (!this._colorDisabled() && kChanged && String(kAttrs.environment_reason || "").startsWith("harmony_")) parts.push(this._t("env_harmony"));
             // a scenario with fixed values while the daylight compensation is set up (RM-F08 b)
             if (["focus", "relax", "cleaning"].includes(mode) && attrs.environment_reason === "daylight_scenario_bypass") {
                 parts.push(this._t("env_scenario_fixed"));
@@ -1363,10 +1613,17 @@ class HCLCurveCard extends HTMLElement {
             // from the active scenario or the saved curve, like the integration
             const fixed = mode && mode !== "auto" ? this._scenarios[mode] : null;
             if (fixed && Number.isFinite(Number(fixed.b)) && Number.isFinite(Number(fixed.k))) {
-                parts.push(f.percent(Number(fixed.b)), f.kelvin(Number(fixed.k)));
+                parts.push(f.percent(Number(fixed.b)));
+                if (!this._colorDisabled()) parts.push(f.kelvin(Number(fixed.k)));
             } else if (!mode || mode === "auto") {
-                const v = hclValueAt(this._server.points || this._points, now);
-                parts.push(f.percent(hclEffectiveB(v.b, this._limits)), f.kelvin(v.k));
+                const today = this._server.points && this._previewSun
+                    ? hclApplySun(this._server.points.map(p => ({ ...p })), this._todaySun)
+                    : this._server.points;
+                const v = today
+                    ? hclValueAt(hclActive(today, this._todaySun, this._server.conflicts), now)
+                    : this._calculateCurveAt(now);
+                parts.push(f.percent(hclEffectiveB(v.b, this._limits)));
+                if (!this._colorDisabled()) parts.push(f.kelvin(v.k));
             } else {
                 parts.push(this._t("setpoint_unavailable"));
             }
@@ -1378,9 +1635,10 @@ class HCLCurveCard extends HTMLElement {
         // dragged (it would move the charts under the pointer, RM-B27)
         if (draftEl && !this._drag) {
             if (this._isDirty) {
-                const v = hclValueAt(this._points, now);
+                const v = this._calculateCurveAt(now);
                 const head = `${this._t("draft")} ${f.clock(now)}: ${f.percent(hclEffectiveB(v.b, this._limits))}`;
-                hclSetSpoken(draftEl, `${head} · ${f.kelvin(v.k)}`, `${head}, ${f.kelvin(v.k)}`);
+                hclSetSpoken(draftEl, this._colorDisabled() ? head : `${head} · ${f.kelvin(v.k)}`,
+                    this._colorDisabled() ? head : `${head}, ${f.kelvin(v.k)}`);
             } else {
                 hclSetSpoken(draftEl, "", "");
             }
@@ -1522,11 +1780,15 @@ class HCLCurveCard extends HTMLElement {
     }
 
     _calculateCurve() {
-        return hclSamples(this._points);
+        return hclSamples(this._activePoints());
     }
 
     _calculateCurveAt(t) {
-        return hclValueAt(this._points, t);
+        return hclValueAt(this._activePoints(), t);
+    }
+
+    _activePoints() {
+        return hclActive(this._points, this._sunTimes, this._conflicts);
     }
 
     // ------------------------------------------------------------ status messages
@@ -1606,6 +1868,7 @@ class HCLCurveCard extends HTMLElement {
         if (btnDefault) hclSetDisabled(btnDefault, busy || !this._defaultPoints);
         const btnUndo = $("btn-undo");
         if (btnUndo) hclSetDisabled(btnUndo, this._undo.length === 0);
+        this.shadowRoot.querySelectorAll(".color-control").forEach(el => { el.hidden = this._colorDisabled(); });
         this._renderNowInfo();
     }
 
@@ -1699,19 +1962,48 @@ class HCLCurveCard extends HTMLElement {
             if (input.value !== value) input.value = value;
             input.setAttribute("aria-valuetext", `${f.clock(pt.t)}, ${valText}`);
         }
+        const by = this._ignoredNow ? this._ignoredNow.get(idx) : undefined;
+        el.classList.toggle("anchored", !!pt.sun_event);
+        this._syncSunIcon(el, pt.sun_event);
+        el.classList.toggle("ignored", by !== undefined);
+        const extra = [
+            pt.sun_event ? this._t("anchored_to", { event: this._anchorLabel(pt) }) : null,
+            by !== undefined ? this._t("ignored_short") : null,
+        ].filter(Boolean);
+        const info = [`${f.clock(pt.t)}`, valText, ...extra].join(" | ");
+        if (input) input.setAttribute("aria-valuetext", [`${f.clock(pt.t)}, ${valText}`, ...extra].join(", "));
         const tooltip = el.querySelector(".handle-info");
-        if (tooltip) tooltip.textContent = `${f.clock(pt.t)} | ${valText}`;
+        if (tooltip) tooltip.textContent = info;
+    }
+
+    // Icon of the sun event above an anchored point
+    _syncSunIcon(el, event) {
+        let icon = el.querySelector(".sun-icon");
+        const path = HCL_SUN_ICONS[event];
+        if (!path) { if (icon) icon.remove(); return; }
+        if (!icon) {
+            icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+            icon.setAttribute("class", "sun-icon");
+            icon.setAttribute("viewBox", "0 0 24 24");
+            icon.setAttribute("aria-hidden", "true");
+            icon.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "path"));
+            el.appendChild(icon);
+        }
+        icon.dataset.event = event;
+        icon.firstChild.setAttribute("d", path);
     }
 
     // ------------------------------------------------------------ editing
     _pushUndo() {
-        this._undo.push(JSON.stringify(this._points));
+        this._undo.push(JSON.stringify({ points: this._points, conflicts: this._conflicts }));
         if (this._undo.length > HCL_UNDO_LIMIT) this._undo.shift();
     }
 
     _undoLast() {
         if (!this._undo.length) return;
-        this._points = JSON.parse(this._undo.pop());
+        const state = JSON.parse(this._undo.pop());
+        this._points = hclApplySun(state.points, this._sunTimes);
+        this._conflicts = state.conflicts;
         if (this._selected >= this._points.length) this._selected = -1;
         this._revision += 1;
         this._recomputeDirty();
@@ -1757,7 +2049,7 @@ class HCLCurveCard extends HTMLElement {
         const $ = (id) => this.shadowRoot.getElementById(id);
         const pt = this._points[this._selected];
         const has = !!pt;
-        ["in-t", "in-b", "in-k"].forEach(id => {
+        ["in-t", "in-b", "in-k", "in-anchor", "in-offset"].forEach(id => {
             if (!$(id)) return;
             $(id).disabled = !has;
             $(id).removeAttribute("aria-invalid");
@@ -1769,9 +2061,127 @@ class HCLCurveCard extends HTMLElement {
             $("in-t").value = minToTime(pt.t);
             $("in-b").value = Math.round(pt.b);
             $("in-k").value = Math.round(pt.k);
+            $("in-anchor").value = pt.sun_event || "";
+            $("in-offset").value = pt.offset || 0;
         } else if ($("in-t")) {
             $("in-t").value = ""; $("in-b").value = ""; $("in-k").value = "";
         }
+        $("in-t").disabled = !has || !!pt.sun_event;
+        $("offset-label").hidden = !has || !pt.sun_event;
+        const hint = $("ignored-hint");
+        const ignored = hclIgnored(this._points, this._sunTimes, this._conflicts);
+        const by = has ? this._points[ignored.get(this._selected)] : undefined;
+        hint.hidden = !by;
+        hint.textContent = by ? this._t(by.sun_event ? "ignored_by" : "ignored_by_fixed",
+            { event: this._anchorLabel(by), time: this._fmt.clock(by.t) }) : "";
+        const row = $("conflict-row");
+        $("preview-row").hidden = !this._previewSun && !this._points.some(p => p.sun_event);
+        $("btn-preview-today").hidden = !this._previewSun;
+        if (!this._previewSun && $("in-preview-date").value && !this._previewPending) $("in-preview-date").value = "";
+        const halves = hclConflictHalves(this._points, ignored);
+        row.hidden = halves.size === 0;
+        ["morning", "evening"].forEach(half => {
+            const select = $(`in-conflict-${half}`);
+            select.value = this._conflicts[half];
+            select.closest("label").hidden = !halves.has(half);
+        });
+    }
+
+    // "Sunrise" or "Sunrise −30 min"
+    _anchorLabel(pt) {
+        if (!pt.sun_event) return this._fmt.clock(pt.t);
+        const name = this._t(`sun_${pt.sun_event}`);
+        const offset = pt.offset || 0;
+        return offset ? `${name} ${offset > 0 ? "+" : "−"}${Math.abs(offset)} min` : name;
+    }
+
+    // "21 Dec 2026" in the language of the card
+    _previewLabel() {
+        if (!this._previewSun) return "";
+        const [y, m, d] = this._previewSun.date.split("-").map(Number);
+        return new Intl.DateTimeFormat(this._fmt.language, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
+            .format(new Date(Date.UTC(y, m - 1, d)));
+    }
+
+    // Preview the curve with the sun times of another day (from the
+    // integration, like today's); "" returns to today. Nothing is saved.
+    async _setPreviewDate(value) {
+        const token = (this._previewToken || 0) + 1;
+        this._previewToken = token;
+        let preview = null;
+        if (value) {
+            this._previewPending = true;
+            try {
+                const result = await this._hass.callWS({
+                    type: "call_service", domain: "hcl_lighting", service: "get_curve",
+                    service_data: { entity_id: this.config.entity, date: value }, return_response: true,
+                });
+                const times = result && result.response && result.response.sun_event_times;
+                if (!times || typeof times !== "object") throw new Error("no sun_event_times");
+                preview = { date: value, times };
+            } catch (err) {
+                if (token !== this._previewToken) return;
+                this._inputError = this._t("preview_failed");
+            } finally {
+                if (token === this._previewToken) this._previewPending = false;
+            }
+            if (token !== this._previewToken) return;
+        }
+        this._previewSun = preview;
+        this._sunTimes = preview ? preview.times : (this._todaySun || {});
+        this._applySunTimes();
+        this._afterEdit(true);
+    }
+
+    _setConflict(half, value) {
+        if (!(half in HCL_CONFLICTS) || !HCL_CONFLICT_CHOICES.includes(value) || this._conflicts[half] === value) return;
+        this._pushUndo();
+        this._conflicts = { ...this._conflicts, [half]: value };
+        this._markChanged();
+    }
+
+    _applyAnchor() {
+        const pt = this._points[this._selected];
+        if (!pt) return;
+        const $ = id => this.shadowRoot.getElementById(id);
+        const event = $("in-anchor").value;
+        const raw = $("in-offset").value.trim();
+        const offset = Number(raw);
+        if (event && (raw === "" || !Number.isInteger(offset) || Math.abs(offset) > 1439)) {
+            this._inputError = this._t("invalid_offset");
+            $("in-offset").setAttribute("aria-invalid", "true");
+            this._renderStatus();
+            return;
+        }
+        const minute = (this._sunTimes || {})[event];
+        const t = event && Number.isFinite(minute) ? hclMod(minute + offset) : pt.t;
+        // Stored (reference) time: a new anchor starts at today's time, a new
+        // offset moves it by the same amount (the reference order stays)
+        const sameEvent = !!event && event === pt.sun_event;
+        const ref = !event ? t : sameEvent ? hclMod(hclRef(pt) + offset - (pt.offset || 0)) : t;
+        if (this._points.some(p => p !== pt && (p.t === t || hclRef(p) === ref))) {
+            this._inputError = this._t("sun_collision");
+            this._renderStatus();
+            return;
+        }
+        if (event === (pt.sun_event || "") && (!event || offset === pt.offset)) return;
+        this._pushUndo();
+        if (event) { pt.sun_event = event; pt.offset = offset; pt.t = t; pt.ref = ref; }
+        else { delete pt.sun_event; delete pt.offset; delete pt.ref; }
+        this._points.sort((a, b) => a.t - b.t);
+        this._selected = this._points.indexOf(pt);
+        this._markChanged(true);
+    }
+
+    _movePointTime(pt, t) {
+        if (pt.sun_event) {
+            // Moving an anchored point changes its offset; the stored time moves along
+            const offset = pt.offset || 0;
+            pt.offset = Math.max(-1439, Math.min(1439, offset + t - pt.t));
+            t = pt.t + pt.offset - offset;
+            pt.ref = hclMod(hclRef(pt) + pt.offset - offset);
+        }
+        pt.t = t;
     }
 
     // Numeric input: invalid or incomplete values change nothing
@@ -1801,7 +2211,7 @@ class HCLCurveCard extends HTMLElement {
         }
         const minutes = Number(timeMatch[1]) * 60 + Number(timeMatch[2]);
         const { minT, maxT } = this._timeBounds(idx);
-        const t = Math.max(minT, Math.min(maxT, Math.round(minutes / HCL_STEP) * HCL_STEP));
+        const t = pt.sun_event ? pt.t : Math.max(minT, Math.min(maxT, Math.round(minutes / HCL_STEP) * HCL_STEP));
         const nb = Math.max(0, Math.min(100, Math.round(b)));
         const nk = Math.max(2000, Math.min(7000, Math.round(k)));
         if (t === pt.t && nb === pt.b && nk === pt.k) { this._inputError = null; this._updateEditor(); this._renderStatus(); return; }
@@ -1899,7 +2309,7 @@ class HCLCurveCard extends HTMLElement {
             nextT = Math.max(minT, Math.min(maxT, nextT));
             if (nextT === pt.t) return;
             this._pushUndo();
-            pt.t = nextT;
+            this._movePointTime(pt, nextT);
         }
         this._selected = idx;
         this._markChanged();
@@ -1932,7 +2342,7 @@ class HCLCurveCard extends HTMLElement {
             const rect = layer.getBoundingClientRect();
             const rawT = chart.scales.x.getValueForPixel(ev.clientX - rect.left);
             const yVal = chart.scales.y.getValueForPixel(ev.clientY - rect.top);
-            pt.t = Math.max(minT, Math.min(maxT, Math.round(rawT / HCL_STEP) * HCL_STEP));
+            this._movePointTime(pt, Math.max(minT, Math.min(maxT, Math.round(rawT / HCL_STEP) * HCL_STEP)));
             if (type === "b") pt.b = Math.round(Math.max(0, Math.min(100, yVal)));
             else pt.k = Math.round(Math.max(2000, Math.min(7000, yVal)));
             if (!this._dragFrame) {
@@ -1994,11 +2404,12 @@ class HCLCurveCard extends HTMLElement {
     // that was sent.
     async _curveAction(type, mode, points, errorKey) {
         if (this._pending) return false;
-        const key = points ? hclKey(points) : null;
+        const key = points ? hclKey(points, this._conflicts) : null;
         this._pending = { type, key };
         this._renderStatus();
         const data = { entity_id: this.config.entity, mode };
         if (points) data.points = points;
+        if (points && points.some(p => p.sun_event)) data.conflicts = { ...this._conflicts };
         try {
             return await this._callService("hcl_lighting", "update_curve", data, errorKey);
         } finally {
@@ -2008,8 +2419,8 @@ class HCLCurveCard extends HTMLElement {
     }
 
     async _saveCurve() {
-        const points = hclNormalize(this._points);
-        const key = hclKey(points);
+        const points = hclStored(this._points);
+        const key = hclKey(points, this._conflicts);
         if (await this._curveAction("save", "save", points, "save_failed")) {
             // Confirmed: the draft of this revision is saved, even before the
             // sensor reports it (later edits stay unsaved)
@@ -2021,7 +2432,7 @@ class HCLCurveCard extends HTMLElement {
     }
 
     _testCurve() {
-        return this._curveAction("preview", "preview", hclNormalize(this._points), "preview_failed");
+        return this._curveAction("preview", "preview", hclStored(this._points), "preview_failed");
     }
 
     async _revertCurve() {
@@ -2044,6 +2455,11 @@ class HCLCurveCard extends HTMLElement {
         this._pushUndo();
         this._revision += 1;
         this._adopt(this._server.points, true);
+    }
+
+    _colorDisabled() {
+        const id = this._switchIds && this._switchIds.k;
+        return !!(id && this._hass && this._hass.states[id] && this._hass.states[id].state === "off");
     }
 
     async _setMode(mode) {
@@ -2069,6 +2485,19 @@ class HCLCurveCard extends HTMLElement {
             V.errors.push({ msg: this._t("val_min_points") });
             return;
         }
+        // The stored times must differ (the integration keeps one point per time);
+        // anchored points meeting today are handled as a crossing
+        if (new Set(this._points.map(hclRef)).size !== this._points.length) {
+            V.errors.push({ msg: this._t("sun_collision") });
+        }
+        hclIgnored(this._points, this._sunTimes, this._conflicts).forEach((j, i) => {
+            const pt = this._points[i], by = this._points[j];
+            V.warnings.push({ type: "ignored", msg: by.sun_event
+                ? this._t("ignored_warning", { point: f.clock(pt.t), event: this._anchorLabel(by), time: f.clock(by.t) })
+                : this._t("ignored_warning_fixed", { point: f.clock(pt.t), event: this._anchorLabel(pt), time: f.clock(by.t) }) });
+        });
+        const missing = new Set(this._points.filter(p => p.sun_event && !Number.isFinite((this._sunTimes || {})[p.sun_event])).map(p => p.sun_event));
+        missing.forEach(event => V.warnings.push({ msg: this._t("sun_missing", { event: this._t(`sun_${event}`) }) }));
         for (let i = 0; i < data.t.length - 1; i++) {
             const dt = data.t[i + 1] - data.t[i];
             if (dt <= 0) continue;
@@ -2077,7 +2506,7 @@ class HCLCurveCard extends HTMLElement {
             if (slopeB > this._valSettings.maxSlopeB) {
                 V.warnings.push({ type: "slope", msg: this._t("val_slope_b", { time: f.clock(data.t[i]) }), xMin: data.t[i], xMax: data.t[i + 1] });
             }
-            if (slopeK > this._valSettings.maxSlopeK) {
+            if (!this._colorDisabled() && slopeK > this._valSettings.maxSlopeK) {
                 V.warnings.push({ type: "slope", msg: this._t("val_slope_k", { time: f.clock(data.t[i]) }), xMin: data.t[i], xMax: data.t[i + 1] });
             }
         }
@@ -2085,7 +2514,7 @@ class HCLCurveCard extends HTMLElement {
         const day = data.t.slice(0, -1);
         let peakMinutes = 0;
         day.forEach((t, i) => { if (data.b[i] > 70 && data.k[i] > 5000) peakMinutes += HCL_STEP; });
-        if (peakMinutes < this._valSettings.minDailyPeakDuration) {
+        if (!this._colorDisabled() && peakMinutes < this._valSettings.minDailyPeakDuration) {
             const rangesNeedK = [];
             const rangesNeedB = [];
             const addRange = (list, t) => {
@@ -2129,7 +2558,7 @@ class HCLCurveCard extends HTMLElement {
             if (data.k[i] > 3000) nightK.push(t);
         });
         if (nightB.length > 2) this._addNightWarnings(nightB, "b", "val_night_b");
-        if (nightK.length > 2) this._addNightWarnings(nightK, "k", "val_night_k");
+        if (!this._colorDisabled() && nightK.length > 2) this._addNightWarnings(nightK, "k", "val_night_k");
     }
 
     // Consecutive night samples as intervals; an interval over midnight is one
@@ -2221,11 +2650,20 @@ class HCLCurveCardEditor extends HTMLElement {
         return (HCL_STRINGS[lang] || HCL_STRINGS.en)[key] || HCL_STRINGS.en[key];
     }
 
+    // adapt_color switch of the selected instance: "Brightness only" turns it off
+    _colorSwitch() {
+        const sensor = this._hass && this._config.entity && this._hass.states[this._config.entity];
+        const id = sensor && sensor.attributes.adapt_color_entity_id;
+        const state = id && this._hass.states[id];
+        return id ? { id, state: state ? state.state : null } : null;
+    }
+
     _render() {
         if (!this._config) return;
         if (!this.shadowRoot) this.attachShadow({ mode: "open" });
         const sensors = hclCurveSensors(this._hass);
-        const sig = JSON.stringify([sensors, this._config, this._t("editor_entity")]);
+        const color = this._colorSwitch();
+        const sig = JSON.stringify([sensors, this._config, this._t("editor_entity"), color, !!this._pendingColor, this._colorError || null]);
         if (sig === this._sig) return;
         this._sig = sig;
         const current = this._config.entity || "";
@@ -2239,16 +2677,31 @@ class HCLCurveCardEditor extends HTMLElement {
               label { display: flex; flex-direction: column; gap: 4px; font-size: 0.875rem; }
               select, input { font: inherit; padding: 8px; border-radius: 6px; border: 1px solid var(--divider-color, #ccc);
                        background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121); }
+              label.check { flex-direction: row; align-items: center; gap: 8px; }
+              .help { font-size: 0.75rem; color: var(--secondary-text-color, #727272); }
+              .error { font-size: 0.75rem; color: var(--error-color, #db4437); }
           </style>
           <div class="form">
               <label><span id="l-entity"></span><select id="entity"></select></label>
               <label><span id="l-view"></span><select id="view"></select></label>
               <label><span id="l-title"></span><input id="title" type="text"></label>
+              <div>
+                  <label class="check"><input id="brightness-only" type="checkbox"><span id="l-brightness-only"></span></label>
+                  <div class="help" id="brightness-only-help"></div>
+                  <div class="error" id="brightness-only-error" role="alert"></div>
+              </div>
           </div>`;
         const $ = (id) => this.shadowRoot.getElementById(id);
         $("l-entity").textContent = this._t("editor_entity");
         $("l-view").textContent = this._t("editor_view");
         $("l-title").textContent = this._t("editor_title");
+        $("l-brightness-only").textContent = this._t("brightness_only");
+        $("brightness-only-help").textContent = this._t("brightness_only_help");
+        $("brightness-only-error").textContent = this._colorError || "";
+        const only = $("brightness-only");
+        only.checked = !!color && color.state === "off";
+        only.disabled = !color || !["on", "off"].includes(color.state) || !!this._pendingColor;
+        only.addEventListener("change", () => this._setBrightnessOnly(only.checked));
         const entitySelect = $("entity");
         if (!options.length) {
             const opt = document.createElement("option");
@@ -2293,6 +2746,27 @@ class HCLCurveCardEditor extends HTMLElement {
         });
     }
 
+    // Not part of the card configuration: switches the instance's colour
+    // adaptation at once (the integration then sends brightness only)
+    async _setBrightnessOnly(only) {
+        const color = this._colorSwitch();
+        if (!color || this._pendingColor) return;
+        this._pendingColor = true;
+        this._colorError = null;
+        this._render();
+        try {
+            await this._hass.callService("switch", only ? "turn_off" : "turn_on", { entity_id: color.id });
+        } catch (err) {
+            const msg = (err && (err.message || err.code)) || String(err);
+            this._colorError = this._t("color_failed").replace("{msg}", msg);
+        } finally {
+            this._pendingColor = false;
+            // The checkbox follows the confirmed switch state
+            this._sig = null;
+            this._render();
+        }
+    }
+
     _changed(update) {
         this._config = { ...this._config, ...update };
         this.dispatchEvent(new CustomEvent("config-changed", {
@@ -2302,7 +2776,8 @@ class HCLCurveCardEditor extends HTMLElement {
 }
 
 // Curve maths for tests and tools (same results as the integration)
-HCLCurveCard.curve = { normalize: hclNormalize, valueAt: hclValueAt, effectiveB: hclEffectiveB, samples: hclSamples };
+HCLCurveCard.curve = { normalize: hclNormalize, valueAt: hclValueAt, effectiveB: hclEffectiveB, samples: hclSamples,
+    applySun: hclApplySun, ignored: hclIgnored, active: hclActive };
 
 if (!customElements.get("hcl-curve-card")) customElements.define("hcl-curve-card", HCLCurveCard);
 if (!customElements.get("hcl-curve-card-editor")) customElements.define("hcl-curve-card-editor", HCLCurveCardEditor);

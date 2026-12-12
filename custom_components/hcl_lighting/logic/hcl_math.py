@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterable, Mapping
-from datetime import time
+from datetime import date, datetime, time
 from typing import Any, NotRequired, TypedDict, List
 from homeassistant.util import dt as dt_util
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.sun import get_astral_event_date
+import astral.sun
 
 from ..const import (
     CONF_CURVE_CONFIG,
@@ -18,25 +21,121 @@ from ..const import (
     MIN_NIGHT_MINUTES,
     anchor_time,
 )
+from .daylight_estimator import get_astral_observer
 
 _LOGGER = logging.getLogger(__name__)
 
 MINUTES_PER_DAY = 1440
+SUN_EVENTS = (
+    "sunrise", "sunset", "dawn", "dusk", "noon", "midnight",
+    "nautical_dawn", "nautical_dusk", "astronomical_dawn", "astronomical_dusk",
+)
+# dawn and dusk are civil twilight (6 degrees, as in Home Assistant); the others
+# use the depression of the sun below the horizon of their kind.
+TWILIGHT_DEPRESSIONS = {"nautical": 12, "astronomical": 18}
+# Which point gives way when a sun-anchored point crosses a fixed point:
+# "sun" ignores the fixed point, "fixed" ignores the anchored point.
+CONFLICT_CHOICES = ("sun", "fixed")
+DEFAULT_CONFLICTS = {"morning": "sun", "evening": "sun"}
 
 class HCLPoint(TypedDict):
     """Control point for HCL curve."""
     t: int # Minutes from midnight (0..1439)
     b: int # Brightness (0..100)
     k: int # Kelvin (2000..7000)
+    sun_event: NotRequired[str]
+    offset: NotRequired[int] # Minutes before/after the sun event
 
 class CurveConfig(TypedDict):
-    """Curve saved in the card (option curve_config). Version 3 also stores
-    the wake and sleep time it was drawn for (reference times, RM-E05);
+    """Curve saved in the card (option curve_config). Version 4 adds solar
+    anchors; version 3 stores the wake and sleep time it was drawn for (RM-E05);
     version 2 has none and counts as drawn for the current times."""
     points: List[HCLPoint]
     version: int
     wake_time: NotRequired[str]
     sleep_time: NotRequired[str]
+    conflicts: NotRequired[dict[str, str]]
+
+
+def normalize_conflicts(conflicts: Mapping[str, Any] | None) -> dict[str, str]:
+    """Conflict preferences with defaults for missing or unknown values."""
+    conflicts = conflicts or {}
+    return {
+        key: conflicts.get(key) if conflicts.get(key) in CONFLICT_CHOICES else default
+        for key, default in DEFAULT_CONFLICTS.items()
+    }
+
+
+def saved_conflicts(options: Mapping[str, Any]) -> dict[str, str]:
+    """Conflict preferences stored with the saved curve."""
+    return normalize_conflicts((options.get(CONF_CURVE_CONFIG) or {}).get("conflicts"))
+
+
+def sun_times_on(hass: HomeAssistant, day: date) -> dict[str, int | None]:
+    """Solar times of a day in HA's local time zone (minutes; None when the
+    event does not occur, e.g. polar day or night)."""
+    times: dict[str, int | None] = {}
+    for event in SUN_EVENTS:
+        instant = _sun_event_instant(hass, event, day)
+        local = dt_util.as_local(instant) if instant is not None else None
+        times[event] = local.hour * 60 + local.minute if local is not None else None
+    return times
+
+
+def _sun_event_instant(hass: HomeAssistant, event: str, day: date) -> datetime | None:
+    kind, _, base = event.partition("_")
+    if kind not in TWILIGHT_DEPRESSIONS:
+        return get_astral_event_date(hass, event, day)
+    try:
+        return getattr(astral.sun, base)(get_astral_observer(hass), day, depression=TWILIGHT_DEPRESSIONS[kind])
+    except ValueError:  # the sun does not get that low, e.g. summer nights
+        return None
+
+
+def resolve_curve(
+    points: List[HCLPoint], times: Mapping[str, int | None], conflicts: Mapping[str, Any] | None = None
+) -> tuple[List[HCLPoint], dict[int, int]]:
+    """Today's time of every point (same order as points) and the points
+    ignored today: {index: index of the point that crossed it}.
+
+    The stored t of a point is its reference time: the time the anchor had
+    when the curve was drawn. A point whose anchor moved past another point
+    (or onto it) relative to that reference order crosses it; one of the two
+    is ignored until the anchor moves back. Between a fixed and an anchored
+    point the preference of the fixed point's half of the day decides (morning
+    before 12:00, else evening); of two anchored points (rare, e.g. offsets
+    that overlap) the later one in the reference order gives way. The card
+    mirrors this (hclIgnored).
+    """
+    conflicts = normalize_conflicts(conflicts)
+    resolved: List[HCLPoint] = []
+    shifts: List[int] = []
+    anchored: List[bool] = []
+    for p in points:
+        point: HCLPoint = {**p}
+        minute = times.get(p["sun_event"]) if p.get("sun_event") else None
+        if minute is not None:
+            point["t"] = (minute + p.get("offset", 0)) % MINUTES_PER_DAY
+        resolved.append(point)
+        shifts.append((point["t"] - p["t"] + 720) % MINUTES_PER_DAY - 720)
+        anchored.append(minute is not None)
+    ignored: dict[int, int] = {}
+    order = sorted(range(len(points)), key=lambda i: points[i]["t"])
+    for a, i in enumerate(order):
+        for j in order[a + 1:]:
+            if i in ignored or j in ignored or not (anchored[i] or anchored[j]):
+                continue
+            gap = (points[j]["t"] - points[i]["t"]) % MINUTES_PER_DAY + shifts[j] - shifts[i]
+            if 0 < gap < MINUTES_PER_DAY:
+                continue
+            if anchored[i] and anchored[j]:
+                loser = j
+            else:
+                fixed = j if anchored[i] else i
+                half = "morning" if points[fixed]["t"] < 720 else "evening"
+                loser = fixed if conflicts[half] == "sun" else (i if fixed == j else j)
+            ignored[loser] = j if loser == i else i
+    return resolved, ignored
 
 
 def normalize_points(points: Iterable[Mapping[str, Any]]) -> List[HCLPoint]:
@@ -56,7 +155,11 @@ def normalize_points(points: Iterable[Mapping[str, Any]]) -> List[HCLPoint]:
                 )
                 continue
             t = 0
-        normalized.append({"t": t, "k": p['k'], "b": p['b']})
+        point: HCLPoint = {"t": t, "k": p['k'], "b": p['b']}
+        if "sun_event" in p:
+            point["sun_event"] = p["sun_event"]
+            point["offset"] = p.get("offset", 0)
+        normalized.append(point)
 
     unique_points = []
     seen = set()
@@ -70,15 +173,60 @@ def normalize_points(points: Iterable[Mapping[str, Any]]) -> List[HCLPoint]:
 class HCLCalculator:
     """Calculator for HCL values using Free-hand Interpolation."""
 
-    def __init__(self):
+    def __init__(self, hass: HomeAssistant | None = None):
         """Initialize with default curve."""
-        self.active_curve = []
+        self.active_curve: List[HCLPoint] = []
         # True while the lights follow unsaved points (preview/apply from the card)
         self.preview_active = False
+        self._hass = hass
+        self._sun_key = None
+        self._sun_times: dict[str, int | None] = {}
+        self._resolution_warning = None
+        self.conflicts = dict(DEFAULT_CONFLICTS)
         # Boot with default config
         self.generate_curve(DEFAULT_WAKE_TIME, DEFAULT_SLEEP_TIME)
 
-    def calculate_curve_from_points(self, points: List[HCLPoint]):
+    def sun_event_times(self, now: datetime) -> dict[str, int | None]:
+        """Today's solar times in HA's local time zone, cached per location/day."""
+        if self._hass is None:
+            return {}
+        config = self._hass.config
+        key = (now.date(), config.latitude, config.longitude, config.elevation, config.time_zone)
+        if key != self._sun_key:
+            self._sun_times = sun_times_on(self._hass, now.date())
+            self._sun_key = key
+        return dict(self._sun_times)
+
+    def resolve(self, now: datetime) -> tuple[List[HCLPoint], dict[int, int]]:
+        """Today's times of the active curve and the points ignored today
+        (see resolve_curve); unavailable events keep their stored time."""
+        if not any("sun_event" in p for p in self.active_curve):
+            return self.active_curve, {}
+        times = self.sun_event_times(now)
+        resolved, ignored = resolve_curve(self.active_curve, times, self.conflicts)
+        missing = sorted({p["sun_event"] for p in self.active_curve if p.get("sun_event") and times.get(p["sun_event"]) is None})
+        crossed = sorted(self.active_curve[i]["t"] for i in ignored)
+        warning = (now.date(), tuple(missing), tuple(crossed))
+        if warning != self._resolution_warning and (missing or crossed):
+            _LOGGER.info(
+                "Solar curve: unavailable events %s use their stored times; "
+                "points %s are crossed by a sun anchor and ignored today",
+                missing, crossed,
+            )
+        self._resolution_warning = warning
+        return resolved, ignored
+
+    def resolved_points(self, now: datetime) -> List[HCLPoint]:
+        """The points that apply today: solar anchors resolved, ignored points
+        left out, sorted by today's time."""
+        resolved, ignored = self.resolve(now)
+        if not ignored and resolved is self.active_curve:
+            return self.active_curve
+        return normalize_points(p for i, p in enumerate(resolved) if i not in ignored)
+
+    def calculate_curve_from_points(
+        self, points: List[HCLPoint], conflicts: Mapping[str, Any] | None = None
+    ):
         """Set the control points of the active curve.
 
         The curve is cyclic over one day. 24:00 (t=1440) is the same moment as
@@ -92,6 +240,7 @@ class HCLCalculator:
              return
 
         self.active_curve = normalize_points(points)
+        self.conflicts = normalize_conflicts(conflicts)
         _LOGGER.debug("Calculated HCL Curve with %d control points", len(self.active_curve))
 
     def generate_curve(self, wake_str: str, sleep_str: str):
@@ -129,7 +278,7 @@ class HCLCalculator:
              max_brightness = DEFAULT_MAX_BRIGHTNESS
 
         current_minutes = now.hour * 60 + now.minute
-        points = self.active_curve
+        points = self.resolved_points(now)
         
         if not points:
             return min_brightness, 2700
@@ -399,6 +548,9 @@ def saved_points(options: Mapping[str, Any]) -> List[HCLPoint]:
     curve = options.get(CONF_CURVE_CONFIG)
     if not curve:
         return default_points(wake, sleep)
+    if any("sun_event" in p for p in curve.get("points", [])):
+        # Solar curves follow the sun, not the wake/sleep reference span.
+        return normalize_points(curve["points"])
     w1, s1 = _minutes(wake, DEFAULT_WAKE_TIME), _minutes(sleep, DEFAULT_SLEEP_TIME)
     # Version 2 (without reference times) counts as drawn for the current times
     w0 = _minutes(curve.get("wake_time"), wake)
